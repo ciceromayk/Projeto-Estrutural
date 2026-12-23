@@ -1,1 +1,60 @@
-# Projeto-Estrutural
+# Projeto-Estrutural — conferência de documentação de pranchas
+
+Confere a **documentação** de pranchas de estruturas de concreto plotadas em PDF pelo TQS:
+se as informações obrigatórias estão presentes e se os quadros de quantitativos batem com o desenho.
+**Não avalia dimensionamento, armadura adotada nem solução estrutural.**
+
+> Os resultados são estimativas técnicas e exigem revisão humana antes de qualquer uso em obra.
+
+## Como usar
+
+Requer Python 3.10 ou mais novo.
+
+```bash
+pip install -r requirements.txt
+```
+
+```bash
+python -m pranchas.servidor
+```
+
+Abra <http://127.0.0.1:8000>, clique em **Abrir PDFs** e selecione as pranchas. Pelo terminal:
+
+```bash
+python -m pranchas prancha1.pdf prancha2.pdf
+```
+
+Tudo roda na própria máquina. Nenhuma prancha é enviada a serviços externos nem gravada pelo app.
+
+## O que é conferido
+
+| Disciplina / bloco | Conferência |
+|---|---|
+| Documentação | carimbo, revisões (arquivo × quadro × carimbo), número da folha, fck, a/c, CAA, módulo, normas, cobrimentos, pinos de dobramento e itens por tipo de prancha |
+| Quadro de aço | quantidade × comprimento unitário = total; repetições; títulos de grupo repetidos ou trocados |
+| Resumo de aço | soma por aço e bitola, peso pela massa linear (NBR 7480) e peso total |
+| Desenho × quadro | posição, bitola, quantidade e comprimento de cada chamada `N` |
+| Protensão | comprimentos e ancoragens do quadro de cabos, resumo, e cabos da planta × quadro |
+| Entre pranchas | fck, a/c, CAA, módulo e edições das normas citadas |
+
+Cada item sai como **conforme**, **divergente**, **ausente** ou **não verificável**.
+"Não verificável" significa que o leitor não conseguiu comparar — confira manualmente.
+
+## Limitações
+
+- Só PDF vetorial do TQS. Prancha escaneada ou de outro software não é lida.
+- O texto é reconhecido pelo formato dos traços (`pranchas/glifos.json`). Uma linha de desenho
+  encostada num número pode impedir a leitura. Todo "divergente" deve ser confirmado na prancha.
+- O volume de concreto e a área de fôrmas **não são recalculados a partir do desenho**; o app apenas
+  acusa a falta do quadro nas pranchas de fôrma.
+- O tipo da prancha vem do nome do arquivo (`FORMA`, `ARM`, `VIG`, `LAJ`, `PRT`).
+- Ajustado com 5 pranchas de um único projetista. Outros padrões de carimbo ou de quadro
+  podem exigir ajustes.
+
+## Testes
+
+```bash
+python -m unittest discover -s tests
+```
+
+Os testes usam dados fictícios. Não inclua pranchas de clientes no repositório (`.gitignore` bloqueia PDFs).

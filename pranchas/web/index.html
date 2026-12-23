@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conferência de pranchas estruturais</title>
+<style>
+  :root { --bg:#f3f4f2; --cartao:#fff; --tinta:#1d2320; --suave:#67706b; --linha:#dde1de;
+          --divergente:#b3261e; --ausente:#a15c00; --nv:#5b6470; --conforme:#1f7a46; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,sans-serif; background:var(--bg); color:var(--tinta);
+         height:100vh; display:flex; flex-direction:column; }
+  header { padding:10px 16px; background:var(--cartao); border-bottom:1px solid var(--linha);
+           display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  h1 { font-size:16px; margin:0; }
+  button, label.botao { font:inherit; padding:6px 12px; border:1px solid var(--linha); border-radius:6px;
+           background:var(--cartao); cursor:pointer; }
+  label.botao { background:var(--tinta); color:#fff; border-color:var(--tinta); }
+  input[type=file] { display:none; }
+  #estado { color:var(--suave); }
+  #aviso { padding:6px 16px; background:#fff6e0; border-bottom:1px solid #eadcae; font-size:13px; }
+  main { flex:1; min-height:0; display:grid; grid-template-columns:420px 1fr; }
+  aside { overflow:auto; border-right:1px solid var(--linha); background:var(--cartao); }
+  nav { display:flex; flex-direction:column; border-bottom:1px solid var(--linha); }
+  nav button { border:0; border-radius:0; text-align:left; border-left:4px solid transparent;
+               overflow-wrap:anywhere; }
+  nav button.ativa { border-left-color:var(--tinta); background:var(--bg); }
+  #filtros { display:flex; gap:6px; flex-wrap:wrap; padding:10px 12px; position:sticky; top:0;
+             background:var(--cartao); border-bottom:1px solid var(--linha); }
+  #filtros button[aria-pressed=false] { opacity:.45; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { padding:9px 12px; border-bottom:1px solid var(--linha); border-left:4px solid; }
+  li.clicavel { cursor:pointer; }
+  li.clicavel:hover, li.foco { background:var(--bg); }
+  li small { display:block; color:var(--suave); }
+  li b { display:block; font-weight:600; }
+  .divergente { border-left-color:var(--divergente); } .ausente { border-left-color:var(--ausente); }
+  .nv { border-left-color:var(--nv); } .conforme { border-left-color:var(--conforme); }
+  #vista { overflow:auto; position:relative; }
+  #folha { position:relative; width:100%; }
+  #folha img { display:block; width:100%; }
+  #marca { position:absolute; border:3px solid var(--divergente); background:rgba(179,38,30,.14);
+           border-radius:3px; display:none; }
+  .vazio { padding:24px; color:var(--suave); }
+  @media (max-width:800px) { body { height:auto; } main { grid-template-columns:1fr; } #vista { height:70vh; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Conferência de pranchas estruturais</h1>
+  <label class="botao">Abrir PDFs<input id="arquivos" type="file" accept="application/pdf" multiple></label>
+  <button id="csv" disabled>Baixar relatório (CSV)</button>
+  <button id="zoom" disabled>Ampliar</button>
+  <span id="estado">Selecione uma ou mais pranchas.</span>
+</header>
+<div id="aviso">Os resultados são estimativas técnicas de conferência documental. Não avaliam a solução
+estrutural e exigem revisão humana antes de qualquer uso em obra.</div>
+<main>
+  <aside>
+    <nav id="abas"></nav>
+    <div id="filtros"></div>
+    <ul id="lista"></ul>
+  </aside>
+  <section id="vista"><div id="folha"><img id="img" alt="" hidden><div id="marca"></div></div></section>
+</main>
+<script>
+const SITUACOES = [["divergente","divergente"],["ausente","ausente"],["não verificável","nv"],["conforme","conforme"]];
+const classe = s => SITUACOES.find(x => x[0] === s)[1];
+const $ = id => document.getElementById(id);
+const relatorios = [], falhas = [];
+let conjunto = [], atual = 0, zoom = 1;
+const visiveis = new Set(["divergente","ausente","não verificável"]);
+
+function el(tag, texto, cls) {
+  const e = document.createElement(tag);
+  if (texto) e.textContent = texto;
+  if (cls) e.className = cls;
+  return e;
+}
+
+async function enviar(url, corpo) {
+  const r = await fetch(url, {method:"POST", headers:{"X-Pranchas":"1"}, body:corpo});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.erro || r.statusText);
+  return j;
+}
+
+$("arquivos").onchange = async ev => {
+  const arquivos = [...ev.target.files];
+  ev.target.value = "";
+  falhas.length = 0;
+  for (const [i, f] of arquivos.entries()) {
+    $("estado").textContent = `Analisando ${i+1} de ${arquivos.length}: ${f.name} (pode levar 1 minuto)…`;
+    try {
+      const r = await enviar("/analisar?nome=" + encodeURIComponent(f.name), f);
+      const ja = relatorios.findIndex(x => x.nome === r.nome);
+      if (ja >= 0) relatorios[ja] = r; else relatorios.push(r);
+      atual = relatorios.indexOf(r);
+      desenhar();
+    } catch (e) { falhas.push(`${f.name}: ${e.message}`); }
+  }
+  if (relatorios.length > 1) {
+    const semImagem = relatorios.map(({imagem, achados, ...r}) => r);
+    try { conjunto = (await enviar("/conjunto", JSON.stringify(semImagem))).achados; }
+    catch (e) { falhas.push(e.message); }
+  }
+  $("estado").textContent = falhas.length ? "Falhas: " + falhas.join(" | ") : `${relatorios.length} prancha(s) analisada(s).`;
+  desenhar();
+};
+
+function desenhar() {
+  const abas = $("abas");
+  abas.replaceChildren();
+  const nomes = relatorios.map(r => `${r.nome} · ${r.resumo["divergente"]} diverg. · ${r.resumo["ausente"]} ausentes`);
+  if (conjunto.length) nomes.push("Comparação entre pranchas");
+  nomes.forEach((n, i) => {
+    const b = el("button", n, i === atual ? "ativa" : "");
+    b.onclick = () => { atual = i; desenhar(); };
+    abas.append(b);
+  });
+  const r = relatorios[atual];
+  const achados = r ? r.achados : conjunto;
+  const filtros = $("filtros");
+  filtros.replaceChildren();
+  for (const [s] of SITUACOES) {
+    const b = el("button", `${s} (${achados.filter(a => a.situacao === s).length})`);
+    b.setAttribute("aria-pressed", visiveis.has(s));
+    b.onclick = () => { visiveis.has(s) ? visiveis.delete(s) : visiveis.add(s); desenhar(); };
+    filtros.append(b);
+  }
+  const lista = $("lista");
+  lista.replaceChildren();
+  for (const a of achados.filter(a => visiveis.has(a.situacao))) {
+    const li = el("li", "", classe(a.situacao));
+    li.append(el("small", a.grupo ? `${a.situacao} · ${a.grupo}` : a.situacao), el("b", a.item));
+    if (a.detalhe) li.append(el("span", a.detalhe));
+    if (a.caixa && r) { li.classList.add("clicavel"); li.tabIndex = 0;
+      li.onclick = () => marcar(a, li);
+      li.onkeydown = e => { if (e.key === "Enter") marcar(a, li); }; }
+    lista.append(li);
+  }
+  if (!lista.children.length) lista.append(el("li", "Nada a mostrar com os filtros atuais.", "vazio"));
+  const img = $("img");
+  img.hidden = !r;
+  if (r && img.dataset.nome !== r.nome) { img.src = r.imagem; img.dataset.nome = r.nome; }
+  $("marca").style.display = "none";
+  $("csv").disabled = $("zoom").disabled = !relatorios.length;
+}
+
+function marcar(a, li) {
+  document.querySelectorAll("li.foco").forEach(x => x.classList.remove("foco"));
+  li.classList.add("foco");
+  if (zoom < 2) ampliar(3);
+  const r = relatorios[atual], k = $("img").clientWidth / r.largura;
+  const [x0, y0, x1, y1] = a.caixa, m = $("marca"), v = $("vista");
+  Object.assign(m.style, {display:"block", left:`${x0*k-6}px`, top:`${y0*k-6}px`,
+                          width:`${(x1-x0)*k+12}px`, height:`${(y1-y0)*k+12}px`});
+  v.scrollTo({left:(x0+x1)/2*k - v.clientWidth/2, top:(y0+y1)/2*k - v.clientHeight/2});
+}
+
+function ampliar(z) {
+  zoom = z;
+  $("folha").style.width = `${z*100}%`;
+  $("zoom").textContent = z >= 3 ? "Ver folha inteira" : "Ampliar";
+  $("marca").style.display = "none";
+}
+$("zoom").onclick = () => ampliar(zoom >= 3 ? 1 : zoom + 1);
+
+$("csv").onclick = () => {
+  // apóstrofo evita que a planilha trate texto da prancha como fórmula
+  const c = v => `"${String(v ?? "").replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`;
+  const linhas = [["prancha","situação","grupo","item","detalhe"]];
+  relatorios.forEach(r => r.achados.forEach(a => linhas.push([r.nome, a.situacao, a.grupo, a.item, a.detalhe])));
+  conjunto.forEach(a => linhas.push(["(conjunto)", a.situacao, "Comparação", a.item, a.detalhe]));
+  const blob = new Blob(["\ufeff" + linhas.map(l => l.map(c).join(";")).join("\r\n")], {type:"text/csv"});
+  const link = el("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "conferencia-pranchas.csv";
+  link.click();
+  URL.revokeObjectURL(link.href);
+};
+desenhar();
+</script>
+</body>
+</html>

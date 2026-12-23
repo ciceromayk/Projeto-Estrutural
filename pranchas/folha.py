@@ -1,0 +1,70 @@
+"""Consultas sobre as palavras de uma folha."""
+import re
+import unicodedata
+
+from .texto import Palavra
+
+
+def chave(texto):
+    """Forma de comparação: sem acento, espaço ou ponto, e com O igual a 0."""
+    t = unicodedata.normalize("NFD", texto.upper())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return re.sub(r"[\s.|]", "", t).replace("O", "0")
+
+
+def unir(palavras, vao=2.2):
+    """Junta palavras vizinhas da mesma linha em frases."""
+    saida = []
+    for vertical in (False, True):
+        itens = [p for p in palavras if p.vertical == vertical or p.texto == "Ø"]
+        if vertical:   # no referencial do texto: avanço = -y, linha = x
+            itens.sort(key=lambda p: -p.y1)
+            ref = [(-p.y1, -p.y0, p.x0, p.x1, p) for p in itens]
+        else:
+            itens.sort(key=lambda p: p.x0)
+            ref = [(p.x0, p.x1, p.y0, p.y1, p) for p in itens]
+        frases = []
+        for a0, a1, b0, b1, p in ref:
+            h = b1 - b0
+            for f in reversed(frases):
+                m = max(h, f["h"])
+                if abs(b1 - f["base"]) <= 0.3 * m and -0.5 * m <= a0 - f["fim"] <= vao * m:
+                    f["p"].append(p)
+                    f["fim"] = max(f["fim"], a1)
+                    f["h"] = m
+                    break
+            else:
+                frases.append({"p": [p], "fim": a1, "base": b1, "h": h})
+        for f in frases:
+            ps = f["p"]
+            if vertical and not any(p.vertical for p in ps):
+                continue
+            saida.append(Palavra(" ".join(p.texto for p in ps), min(p.x0 for p in ps),
+                                 min(p.y0 for p in ps), max(p.x1 for p in ps),
+                                 max(p.y1 for p in ps), vertical))
+    return saida
+
+
+class Folha:
+    def __init__(self, nome, largura, altura, palavras):
+        self.nome, self.largura, self.altura = nome, largura, altura
+        self.palavras = palavras
+        self.frases = unir(palavras)
+        self.tudo = chave(" ".join(f.texto for f in self.frases))
+
+    def achar(self, padrao, onde=None):
+        """Frases cuja chave casa com o padrão (escrito já na forma de chave)."""
+        r = re.compile(padrao)
+        return [f for f in (onde if onde is not None else self.frases) if r.search(chave(f.texto))]
+
+    def linhas(self, x0, y0, x1, y1):
+        """Palavras horizontais de uma região, agrupadas por linha."""
+        ps = sorted((p for p in self.palavras if not p.vertical and x0 <= p.cx <= x1
+                     and y0 <= p.cy <= y1), key=lambda p: p.cy)
+        linhas = []
+        for p in ps:
+            if linhas and p.cy - linhas[-1][-1].cy <= 0.6 * max(p.h, 4):
+                linhas[-1].append(p)
+            else:
+                linhas.append([p])
+        return [sorted(l, key=lambda p: p.x0) for l in linhas]

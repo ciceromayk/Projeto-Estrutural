@@ -1,0 +1,85 @@
+"""Interface web local: python -m pranchas.servidor [porta]"""
+import base64
+import io
+import json
+import sys
+import tempfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import pypdfium2
+
+from .analise import AVISO, analisar, comparar_conjunto, nome_original
+
+PAGINA = Path(__file__).parent / "web" / "index.html"
+LIMITE = 50 * 1024 * 1024
+LARGURA_IMAGEM = 3600
+
+
+def imagem(caminho):
+    pdf = pypdfium2.PdfDocument(caminho)
+    try:
+        pagina = pdf[0]
+        figura = pagina.render(scale=LARGURA_IMAGEM / pagina.get_width()).to_pil()
+    finally:
+        pdf.close()
+    buf = io.BytesIO()
+    figura.save(buf, "PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+class Servidor(BaseHTTPRequestHandler):
+    def _enviar(self, codigo, corpo, tipo="application/json"):
+        dados = corpo if isinstance(corpo, bytes) else json.dumps(corpo, ensure_ascii=False).encode()
+        self.send_response(codigo)
+        self.send_header("Content-Type", f"{tipo}; charset=utf-8")
+        self.send_header("Content-Length", str(len(dados)))
+        self.end_headers()
+        self.wfile.write(dados)
+
+    def do_GET(self):
+        if urlparse(self.path).path == "/":
+            self._enviar(200, PAGINA.read_bytes(), "text/html")
+        else:
+            self._enviar(404, {"erro": "não encontrado"})
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        tamanho = int(self.headers.get("Content-Length") or 0)
+        if tamanho <= 0 or tamanho > LIMITE:
+            return self._enviar(413, {"erro": "arquivo vazio ou maior que 50 MB"})
+        corpo = self.rfile.read(tamanho)
+        # só aceita pedidos da própria página (cabeçalho que outro site não consegue enviar)
+        if self.headers.get("X-Pranchas") != "1":
+            return self._enviar(403, {"erro": "origem não permitida"})
+        try:
+            if url.path == "/conjunto":
+                return self._enviar(200, {"achados": comparar_conjunto(json.loads(corpo))})
+            if url.path != "/analisar":
+                return self._enviar(404, {"erro": "não encontrado"})
+            nome = nome_original(parse_qs(url.query).get("nome", ["prancha.pdf"])[0])
+            if not corpo.startswith(b"%PDF"):
+                return self._enviar(400, {"erro": "o arquivo não é um PDF"})
+            with tempfile.TemporaryDirectory() as pasta:
+                caminho = Path(pasta) / "prancha.pdf"
+                caminho.write_bytes(corpo)
+                relatorio = analisar(caminho, nome)
+                relatorio["imagem"] = imagem(caminho)
+            relatorio["aviso"] = AVISO
+            self._enviar(200, relatorio)
+        except ValueError as erro:
+            self._enviar(422, {"erro": str(erro)})
+        except Exception as erro:   # o usuário precisa ver a falha na tela
+            self.log_error("falha: %r", erro)
+            self._enviar(500, {"erro": f"falha ao analisar: {erro}"})
+
+
+def main():
+    porta = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+    print(f"Abra http://127.0.0.1:{porta} no navegador (Ctrl+C encerra).")
+    ThreadingHTTPServer(("127.0.0.1", porta), Servidor).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

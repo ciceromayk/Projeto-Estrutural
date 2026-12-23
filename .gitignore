@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+# pranchas de clientes não vão para o repositório
+*.pdf
+*.PDF

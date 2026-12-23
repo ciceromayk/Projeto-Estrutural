@@ -1,0 +1,102 @@
+"""Quadro de cabos, resumo de protensão e identificação dos cabos em planta."""
+import re
+
+from .achados import CONFORME, DIVERGENTE, NAO_VERIFICAVEL, Achado, caixa
+from .folha import chave
+
+G = "Protensão"
+CABO = re.compile(r"^C(\d+)\s+([23])\s*Ø?\s*12\.7\s+(\d+)\s+(\d+\.\d)\s+(\d+\.\d)\s+(\d+)\s+(\d+)")
+RESUMO = re.compile(r"^([23])\s*Ø\s*12\.7\s+(\d+\.\d)\s+(\d\.\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)")
+
+
+def _texto(linha):
+    t = " ".join(p.texto for p in linha).replace("|", "")
+    return re.sub(r"(\d)\.\s+(\d)", r"\1.\2", t)
+
+
+def conferir(folha):
+    titulos = folha.achar(r"RESUM0DEPR0TENSA0")
+    if not titulos:
+        return []
+    x0, x1 = 0, folha.largura * 0.3
+    cabos, resumo, saida = {}, {}, []
+    for linha in folha.linhas(x0, 0, x1, folha.altura):
+        t = _texto(linha)
+        m = CABO.match(t)
+        if m:
+            c, n, q, unit, total, a, p = m.groups()
+            cabos[int(c)] = (int(n), int(q), float(unit), float(total), int(a), int(p), caixa(*linha))
+            continue
+        m = RESUMO.match(t)
+        if m:
+            n, comp, massa, kg, kg4, a, p = m.groups()
+            resumo[int(n)] = (float(comp), float(massa), int(kg), int(kg4), int(a), int(p), caixa(*linha))
+    if not cabos:
+        return [Achado(G, NAO_VERIFICAVEL, "Quadro de cabos não lido")]
+
+    faltam = sorted(set(range(1, max(cabos) + 1)) - set(cabos))
+    if faltam:
+        saida.append(Achado(G, NAO_VERIFICAVEL, "Cabos fora da sequência ou não lidos",
+                            ", ".join(f"C{c}" for c in faltam)))
+    erros = 0
+    for c, (n, q, unit, total, a, p, cx) in sorted(cabos.items()):
+        erro = []
+        if abs(n * q * unit - total) > n * q * 0.05 + 0.051:
+            erro.append(f"{n} × {q} × {unit} m = {n * q * unit:.1f} m; quadro informa {total} m")
+        if a != n * q or p != n * q:
+            erro.append(f"ancoragens {a}/{p}; para {q} cabo(s) de {n} cordoalhas seriam {n * q}/{n * q}")
+        if erro:
+            erros += 1
+            saida.append(Achado(G, DIVERGENTE, f"C{c}: quadro de cabos", "; ".join(erro), cx))
+    if not erros:
+        saida.append(Achado(G, CONFORME, f"Comprimentos e ancoragens dos {len(cabos)} cabos do quadro"))
+
+    for n in sorted({v[0] for v in cabos.values()} | set(resumo)):
+        item = f"Resumo de protensão {n} Ø12.7"
+        if n not in resumo:
+            saida.append(Achado(G, NAO_VERIFICAVEL, item, "linha do resumo não lida"))
+            continue
+        comp, massa, kg, kg4, a, p, cx = resumo[n]
+        grupo = [v for v in cabos.values() if v[0] == n]
+        erro = []
+        soma = sum(v[3] for v in grupo)
+        if abs(soma - comp) > 0.11:
+            erro.append(f"comprimento: quadro soma {soma:.1f} m, resumo informa {comp} m")
+        if abs(comp * massa - kg) > 1:
+            erro.append(f"peso: {comp} × {massa} = {comp * massa:.0f} kg, resumo informa {kg} kg")
+        if abs(kg * 1.04 - kg4) > 1:
+            erro.append(f"peso + 4%: seria {kg * 1.04:.0f} kg, resumo informa {kg4} kg")
+        anc = (sum(v[4] for v in grupo), sum(v[5] for v in grupo))
+        if anc != (a, p):
+            erro.append(f"ancoragens: quadro soma {anc[0]}/{anc[1]}, resumo informa {a}/{p}")
+        saida.append(Achado(G, DIVERGENTE if erro else CONFORME, item, "; ".join(erro), cx))
+
+    planta = {}
+    for f in folha.frases:
+        for m in re.finditer(r"(\d+)XC(\d+)(?:\((\d+)X([23]))?", chave(f.texto)):
+            planta.setdefault(int(m.group(2)), []).append((int(m.group(1)), m.group(4), f))
+    certos, ausentes = 0, []
+    for c, (n, q, *_, cx) in sorted(cabos.items()):
+        if c not in planta:
+            ausentes.append(f"C{c}")
+            continue
+        qd = sum(v[0] for v in planta[c])
+        nd = {int(v[1]) for v in planta[c] if v[1]}
+        erro = []
+        if qd != q:
+            erro.append(f"planta indica {qd} cabo(s), quadro {q}")
+        if nd and nd != {n}:
+            erro.append(f"planta indica {'/'.join(map(str, sorted(nd)))} cordoalhas, quadro {n}")
+        if erro:
+            saida.append(Achado(G, DIVERGENTE, f"C{c}: planta × quadro", "; ".join(erro),
+                                caixa(*[v[2] for v in planta[c]])))
+        else:
+            certos += 1
+    for c in sorted(set(planta) - set(cabos)):
+        saida.append(Achado(G, DIVERGENTE, f"C{c} está na planta e falta no quadro", "",
+                            caixa(planta[c][0][2])))
+    if ausentes:
+        saida.append(Achado(G, NAO_VERIFICAVEL, "Cabos do quadro não localizados na planta", ", ".join(ausentes)))
+    if certos:
+        saida.append(Achado(G, CONFORME, f"{certos} cabos conferem entre planta e quadro"))
+    return saida

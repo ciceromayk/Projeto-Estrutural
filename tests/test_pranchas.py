@@ -97,6 +97,11 @@ class TestDocumentacao(unittest.TestCase):
         self.assertIn("Cargas adotadas", ausentes)
         self.assertNotIn("Cliente", ausentes)
 
+    def test_lista_de_normas_com_acento_nao_lido(self):
+        folha = Folha("118-EXEMPLO-FORMA-R01.PDF", 3370, 2384, [palavra("NORMAS T CNICAS DE REFERENCIA", 100, 100)])
+        ausentes = {a.item for a in documentos.conferir(folha) if a.situacao == "ausente"}
+        self.assertNotIn("Lista de normas técnicas de referência", ausentes)
+
     def test_revisao_do_arquivo_diferente_do_carimbo(self):
         folha = Folha("118-EXEMPLO-FORMA-R02.PDF", 3370, 2384,
                       [palavra("R01", 2900, 1900), palavra("10/01/2026", 2990, 1900)])

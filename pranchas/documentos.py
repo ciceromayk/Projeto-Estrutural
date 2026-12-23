@@ -16,7 +16,7 @@ CARIMBO = (("Cliente", "CLIENTE"), ("Obra", None), ("Responsável técnico", "RE
 TECNICOS = (("Resistência do concreto (fck)", "FCK"), ("Relação água-cimento", "GUA-?CIMENT0"),
             ("Classe de agressividade ambiental", "AGRESSIVIDADE"),
             ("Módulo de elasticidade", "ELASTICIDADE"),
-            ("Lista de normas técnicas de referência", "N0RMASTECNICAS|N0RMAST.CNICAS"))
+            ("Lista de normas técnicas de referência", "N0RMAST.{0,2}CNICAS"))
 POR_TIPO = {
     "armação": (("Cobrimentos nominais", "C0BRIMENT0"),
                 ("Diâmetro dos pinos de dobramento", "PIN0SDED0BRAMENT0"),

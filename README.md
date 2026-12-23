@@ -45,8 +45,8 @@ Cada item sai como **conforme**, **divergente**, **ausente** ou **não verificá
 - Só PDF vetorial do TQS. Prancha escaneada ou de outro software não é lida.
 - O texto é reconhecido pelo formato dos traços (`pranchas/glifos.json`). Uma linha de desenho
   encostada num número pode impedir a leitura. Todo "divergente" deve ser confirmado na prancha.
-- O volume de concreto e a área de fôrmas **não são recalculados a partir do desenho**; o app apenas
-  acusa a falta do quadro nas pranchas de fôrma.
+- Volume de concreto e área de fôrmas não são conferidos: as pranchas usadas como referência não
+  trazem esse quadro.
 - O tipo da prancha vem do nome do arquivo (`FORMA`, `ARM`, `VIG`, `LAJ`, `PRT`).
 - Ajustado com 5 pranchas de um único projetista. Outros padrões de carimbo ou de quadro
   podem exigir ajustes.

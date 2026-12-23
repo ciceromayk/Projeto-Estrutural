@@ -91,10 +91,10 @@ class TestProtensao(unittest.TestCase):
 
 
 class TestDocumentacao(unittest.TestCase):
-    def test_forma_sem_quadro_de_volume(self):
+    def test_item_obrigatorio_ausente(self):
         folha = Folha("118-EXEMPLO-FORMA-R01.PDF", 3370, 2384, [palavra("CLIENTE:", 3000, 2000)])
         ausentes = {a.item for a in documentos.conferir(folha) if a.situacao == "ausente"}
-        self.assertIn("Quadro de volume de concreto", ausentes)
+        self.assertIn("Cargas adotadas", ausentes)
         self.assertNotIn("Cliente", ausentes)
 
     def test_revisao_do_arquivo_diferente_do_carimbo(self):

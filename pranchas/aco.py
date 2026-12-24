@@ -58,7 +58,7 @@ def ler_quadro(folha):
     cab["pos"] = min(posicoes, key=lambda p: p.y0)
     # os demais rótulos estão no mesmo cabeçalho; cada escritório abrevia de um jeito
     for nome, padrao in (("tipo", r"^(TIP0|AC0$)"), ("bitola", r"^BIT"),
-                         ("quant", r"^QUA"), ("unit", r"^UNI"), ("total", r"^T0T")):
+                         ("quant", r"^QUAN"), ("unit", r"^UNI"), ("total", r"^T0T")):
         achados = [p for p in folha.achar(padrao, folha.palavras)
                    if p.cx > folha.largura * 0.6 and -cab["pos"].h < p.cy - cab["pos"].cy < 2 * cab["pos"].h]
         if not achados:

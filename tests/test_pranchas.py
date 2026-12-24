@@ -70,6 +70,13 @@ class TestLeitor(unittest.TestCase):
 
 
 class TestAco(unittest.TestCase):
+    def test_titulo_quadro_logo_acima_nao_vira_coluna_de_quantidade(self):
+        folha = folha_de_armacao()
+        titulo = palavra("QUADRO DE AÇO".split()[0], 2400, 34.5)
+        q = aco.ler_quadro(Folha(folha.nome, 2384, 1684, folha.palavras + [titulo]))
+        self.assertEqual(q.grupos[0].linhas[0].quant, 20)
+        self.assertEqual(q.ilegiveis, [])
+
     def test_dados_das_tabelas_de_quantitativos(self):
         folha = folha_de_armacao()
         q = aco.ler_quadro(folha)

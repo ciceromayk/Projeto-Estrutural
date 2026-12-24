@@ -59,6 +59,8 @@ de protensão de todas as pranchas enviadas. Elas também saem no CSV.
 | Entre pranchas | fck, a/c, CAA, módulo e edições das normas citadas |
 
 Cada item sai como **conforme**, **divergente**, **ausente** ou **não verificável**.
+**Divergente** é só valor que não bate (armadura, cabos, resumos e concreto). Erros de digitação, falta
+de registro profissional e outros problemas de carimbo contam como **ausência de informação**.
 "Não verificável" significa que o leitor não conseguiu comparar — confira manualmente.
 
 ## Concreto e conjunto

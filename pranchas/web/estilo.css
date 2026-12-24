@@ -32,8 +32,8 @@ body.arrastando #soltar, body.arrastando main { outline:3px dashed #3a7bd5; outl
 
 main { flex:1; min-height:0; display:grid; grid-template-columns:420px 1fr; }
 aside { overflow:auto; border-right:1px solid var(--linha); background:var(--cartao); }
-nav { display:flex; flex-direction:column; border-bottom:1px solid var(--linha); }
-nav button { border:0; border-radius:0; text-align:left; border-left:4px solid transparent; overflow-wrap:anywhere; }
+nav { display:flex; flex-direction:column; max-height:34vh; overflow:auto; border-bottom:1px solid var(--linha); }
+nav button { flex:none; border:0; border-radius:0; text-align:left; border-left:4px solid transparent; overflow-wrap:anywhere; }
 nav button.ativa { border-left-color:var(--tinta); background:var(--bg); font-weight:600; }
 #filtros { display:flex; gap:6px; flex-wrap:wrap; padding:10px 12px; position:sticky; top:0;
            background:var(--cartao); border-bottom:1px solid var(--linha); }

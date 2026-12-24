@@ -15,7 +15,7 @@ def _texto(linha):
     return re.sub(r"(\d)\.\s+(\d)", r"\1.\2", t)
 
 
-def conferir(folha):
+def conferir(folha, dados=None):
     titulos = folha.achar(r"RESUM0DEPR0TENSA0")
     if not titulos:
         return []
@@ -76,6 +76,10 @@ def conferir(folha):
         if anc != (a, p):
             erro.append(f"ancoragens: quadro soma {anc[0]}/{anc[1]}, resumo informa {a}/{p}")
         saida.append(Achado(G, DIVERGENTE if erro else CONFORME, item, "; ".join(erro), cx))
+        if dados is not None:
+            dados.setdefault("protensao", []).append(
+                {"cordoalhas": n, "quadro_m": round(soma, 1), "resumo_m": comp, "kg": kg,
+                 "ancoragens": f"{a}/{p}", "situacao": saida[-1].situacao})
 
     planta = {}
     for f in folha.frases:
@@ -107,6 +111,8 @@ def conferir(folha):
                             caixa(planta[c][0][2])))
     if ausentes:
         saida.append(Achado(G, NAO_VERIFICAVEL, "Cabos do quadro não localizados na planta", ", ".join(ausentes)))
+    if dados is not None:
+        dados["cabos"] = {"certos": certos, "total": len(cabos)}
     if certos:
         saida.append(Achado(G, CONFORME, f"{certos} cabos conferem entre planta e quadro"))
     return saida

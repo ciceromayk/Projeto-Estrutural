@@ -150,7 +150,10 @@ def conferir_quadro(q):
     return saida
 
 
-def conferir_resumo(q):
+def conferir_resumo(q, dados=None):
+    """Se `dados` for informado, recebe as linhas da tabela quadro × resumo."""
+    dados = {} if dados is None else dados
+    linhas, pesos = dados.setdefault("aco", []), dados.setdefault("pesos", [])
     if not q.resumo:
         return [Achado("Resumo de aço", NAO_VERIFICAVEL, "Resumo de aço não localizado ou não lido")]
     saida, soma = [], {}
@@ -160,6 +163,8 @@ def conferir_resumo(q):
     for chv in sorted(set(soma) | set(q.resumo)):
         nome = f"CA-{chv[0]} Ø{chv[1]:g}"
         if chv not in q.resumo:
+            linhas.append({"aco": f"CA-{chv[0]}", "bitola": chv[1], "quadro_m": round(soma[chv], 1),
+                           "resumo_m": None, "kg": None, "situacao": DIVERGENTE})
             saida.append(Achado("Resumo de aço", DIVERGENTE, f"{nome} está no quadro e falta no resumo",
                                 f"soma do quadro: {soma[chv]:.0f} m"))
             continue
@@ -175,12 +180,15 @@ def conferir_resumo(q):
             erro.append(f"peso: {m:.0f} m × {massa} kg/m = {m * massa:.0f} kg, resumo informa {kg:.0f} kg")
         saida.append(Achado("Resumo de aço", DIVERGENTE if erro else CONFORME, nome,
                             "; ".join(erro) or f"{m:.0f} m, {kg:.0f} kg", cx))
+        linhas.append({"aco": f"CA-{chv[0]}", "bitola": chv[1], "quadro_m": round(calc, 1), "resumo_m": m,
+                       "kg": kg, "situacao": saida[-1].situacao})
     for tipo, (kg, cx) in q.pesos.items():
         calc = sum(v[1] for k, v in q.resumo.items() if k[0] == tipo)
         n = sum(k[0] == tipo for k in q.resumo)
         ok = abs(calc - kg) <= max(1, n)
         saida.append(Achado("Resumo de aço", CONFORME if ok else DIVERGENTE, f"Peso total CA-{tipo}",
                             f"soma dos subtotais {calc:.0f} kg; informado {kg:.0f} kg", cx))
+        pesos.append({"aco": f"CA-{tipo}", "soma_kg": calc, "informado_kg": kg, "situacao": saida[-1].situacao})
     for tipo in sorted({k[0] for k in q.resumo} - set(q.pesos)):
         saida.append(Achado("Resumo de aço", NAO_VERIFICAVEL, f"Peso total CA-{tipo} não lido"))
     return saida
@@ -371,7 +379,7 @@ def _realocar(q, por_grupo):
                 por_grupo[destinos[0]].append(c)
 
 
-def conferir_desenho(folha, q):
+def conferir_desenho(folha, q, dados=None):
     """Confronta cada posição do quadro com as chamadas do detalhe correspondente."""
     if not chamadas(folha, q):
         return [Achado("Desenho × quadro", NAO_VERIFICAVEL, "Nenhuma chamada de armadura lida no desenho")]
@@ -417,6 +425,8 @@ def conferir_desenho(folha, q):
         for pos, cs in desenho.items():
             saida.append(Achado("Desenho × quadro", DIVERGENTE, f"{g.nome} N{pos} está no desenho e falta no quadro",
                                 cs[0].frase.texto, caixa(cs[0].frase)))
+    if dados is not None:
+        dados["armadura"] = {"certas": certos, "total": sum(len(g.linhas) for g in q.grupos)}
     if certos:
         saida.append(Achado("Desenho × quadro", CONFORME, f"{certos} posições conferem em bitola, quantidade e comprimento"))
     return saida

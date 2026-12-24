@@ -70,6 +70,17 @@ class TestLeitor(unittest.TestCase):
 
 
 class TestAco(unittest.TestCase):
+    def test_dados_das_tabelas_de_quantitativos(self):
+        folha = folha_de_armacao()
+        q = aco.ler_quadro(folha)
+        dados = {}
+        aco.conferir_resumo(q, dados)
+        aco.conferir_desenho(folha, q, dados)
+        self.assertEqual(dados["armadura"]["total"], sum(len(g.linhas) for g in q.grupos))
+        self.assertTrue(dados["aco"])
+        for linha in dados["aco"]:
+            self.assertEqual(set(linha), {"aco", "bitola", "quadro_m", "resumo_m", "kg", "situacao"})
+
     def test_prancha_coerente_nao_tem_divergencia(self):
         self.assertEqual(divergencias(conferir(folha_de_armacao())), [])
 

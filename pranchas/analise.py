@@ -19,13 +19,14 @@ def nome_original(caminho):
 def analisar_folha(folha):
     achados = documentos.conferir(folha)
     quadro = aco.ler_quadro(folha)
+    quantitativos = {}
     if quadro:
         achados += aco.conferir_quadro(quadro)
-        achados += aco.conferir_resumo(quadro)
-        achados += aco.conferir_desenho(folha, quadro)
+        achados += aco.conferir_resumo(quadro, quantitativos)
+        achados += aco.conferir_desenho(folha, quadro, quantitativos)
     elif documentos.tipo_da_prancha(folha.nome) in ("armação", "protensão") and not documentos.so_detalhes(folha):
         achados.append(Achado("Quadro de aço", NAO_VERIFICAVEL, "Quadro de aço não localizado"))
-    achados += protensao.conferir(folha)
+    achados += protensao.conferir(folha, quantitativos)
     achados += concreto.conferir(folha)
     if quadro:   # se o quadro foi lido ele existe, qualquer que seja o rótulo da coluna
         lidos = {"Quadro de aço"} | ({"Resumo de aço"} if quadro.resumo else set())
@@ -44,6 +45,7 @@ def analisar_folha(folha):
             "resumo": {s: sum(a.situacao == s for a in achados) for s in ordem},
             "especificacao": concreto.quadro(folha), "cep": _cep_projetista(folha),
             "gerais": documentos.gerais_presentes(folha),
+            "quantitativos": quantitativos,
             "achados": [a.dicio() for a in achados]}
 
 

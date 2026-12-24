@@ -80,6 +80,67 @@ function visaoGeral() {
   geral.append(tabela);
 }
 
+const numero = (v, casas = 0) => v === null || v === undefined ? "—"
+  : v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+const resultado = s => ({ "conforme": "Confere", "divergente": "Diverge" })[s] ?? "Não verificado";
+
+// linhas das três tabelas, usadas na tela e no CSV
+function quantitativos() {
+  const desenho = [], aco = [], protensao = [], sem = [];
+  relatorios.forEach((r, i) => {
+    const q = r.quantitativos ?? {};
+    if (!q.armadura && !q.cabos && !q.aco?.length && !q.protensao?.length) { sem.push(r.nome); return; }
+    const problemas = r.achados.filter(a => a.situacao !== "conforme" && a.grupo === "Desenho × quadro"
+      || a.situacao !== "conforme" && a.grupo === "Protensão" && a.item.includes("planta"));
+    const situacao = problemas.some(a => a.situacao === "divergente") ? "divergente"
+      : problemas.length ? "não verificável" : "conforme";
+    const fracao = (certos, total) => total === undefined ? "—" : `${certos} de ${total}`;
+    desenho.push({ i, situacao, celulas: [r.nome, fracao(q.armadura?.certas, q.armadura?.total),
+      fracao(q.cabos?.certos, q.cabos?.total)], detalhe: problemas.map(a => `${a.item}: ${a.detalhe}`).join("; ") });
+    for (const l of q.aco ?? []) aco.push({ i, situacao: l.situacao, celulas: [r.nome,
+      `${l.aco} Ø ${l.bitola.toLocaleString("pt-BR")}`, numero(l.quadro_m, 1), numero(l.resumo_m), numero(l.kg)] });
+    for (const l of q.pesos ?? []) aco.push({ i, situacao: l.situacao, celulas: [r.nome, `Peso total ${l.aco}`,
+      "—", "—", `${numero(l.informado_kg)} (soma ${numero(l.soma_kg)})`] });
+    for (const l of q.protensao ?? []) protensao.push({ i, situacao: l.situacao, celulas: [r.nome,
+      String(l.cordoalhas), numero(l.quadro_m, 1), numero(l.resumo_m, l.resumo_m % 1 ? 1 : 0), l.ancoragens,
+      numero(l.kg)] });
+  });
+  return { sem, tabelas: [
+    { titulo: "Desenho × quadro", colunas: ["Prancha", "Posições de armadura conferidas", "Cabos conferidos"],
+      linhas: desenho },
+    { titulo: "Quadro de aço × resumo",
+      colunas: ["Prancha", "Aço e bitola (mm)", "Soma do quadro (m)", "Resumo (m)", "Peso no resumo (kg)"],
+      linhas: aco },
+    { titulo: "Quadro de cabos × resumo de protensão",
+      colunas: ["Prancha", "Cordoalhas Ø 12,7 por cabo", "Soma do quadro (m)", "Resumo (m)",
+                "Ancoragens (ativas/passivas)", "Peso no resumo (kg)"], linhas: protensao },
+  ] };
+}
+
+function visaoQuantitativos() {
+  const geral = $("geral"), { tabelas, sem } = quantitativos();
+  geral.replaceChildren();
+  for (const t of tabelas) {
+    if (!t.linhas.length) continue;
+    const tabela = el("table"), thead = el("thead"), cab = el("tr"), corpo = el("tbody");
+    [...t.colunas, "Resultado"].forEach(c => cab.append(el("th", c)));
+    thead.append(cab);
+    for (const l of t.linhas) {
+      const tr = el("tr");
+      tr.tabIndex = 0;
+      l.celulas.forEach(c => tr.append(el("td", c)));
+      tr.append(el("td", resultado(l.situacao), { "divergente": "alerta", "não verificável": "falta" }[l.situacao]));
+      if (l.detalhe) tr.title = l.detalhe;
+      tr.onclick = () => abrir(l.i);
+      tr.onkeydown = e => { if (e.key === "Enter") abrir(l.i); };
+      corpo.append(tr);
+    }
+    tabela.append(thead, corpo);
+    geral.append(el("h2", t.titulo), tabela);
+  }
+  if (sem.length) geral.append(el("p", `Sem quadro de aço ou de cabos lido: ${sem.join(", ")}.`));
+}
+
 function abrir(i) {
   atual = i;
   desenhar();
@@ -95,7 +156,7 @@ function desenhar() {
 
   const abas = $("abas");
   abas.replaceChildren();
-  const rotulos = [["geral", "Visão geral e comparação entre pranchas"],
+  const rotulos = [["geral", "Visão geral e comparação entre pranchas"], ["quant", "Quantitativos"],
     ...relatorios.map((r, i) => [i, `${r.nome} · ${r.resumo["divergente"]} diverg. · ${r.resumo["ausente"]} ausentes`])];
   for (const [chave, texto] of rotulos) {
     const b = el("button", texto, chave === atual ? "ativa" : "");
@@ -103,8 +164,11 @@ function desenhar() {
     abas.append(b);
   }
 
-  const r = atual === "geral" ? null : relatorios[atual];
-  const achados = r ? r.achados : conjunto;
+  const r = typeof atual === "number" ? relatorios[atual] : null;
+  // na aba de quantitativos a lista reúne o que não confere em todas as pranchas
+  const achados = r ? r.achados : atual === "geral" ? conjunto : relatorios.flatMap(x => x.achados
+    .filter(a => QUANTITATIVOS.includes(a.grupo))
+    .map(a => ({ ...a, caixa: null, item: `${x.nome.split("-")[0]} · ${a.item}` })));
   const filtros = $("filtros");
   filtros.replaceChildren();
   for (const s of Object.keys(SITUACOES)) {
@@ -120,7 +184,7 @@ function desenhar() {
   const blocos = r
     ? [["Quantitativos", mostrados.filter(a => QUANTITATIVOS.includes(a.grupo))],
        ["Documentação", mostrados.filter(a => !QUANTITATIVOS.includes(a.grupo))]]
-    : [["Entre pranchas", mostrados]];
+    : [[atual === "geral" ? "Entre pranchas" : "Quantitativos de todas as pranchas", mostrados]];
   for (const [titulo, itens] of blocos) {
     if (!itens.length) continue;
     const ul = el("ul");
@@ -140,7 +204,9 @@ function desenhar() {
   }
   if (!mostrados.length) lista.append(el("p", "Nada a mostrar com os filtros atuais."));
 
-  if (r) $("geral").replaceChildren(); else visaoGeral();
+  if (r) $("geral").replaceChildren();
+  else if (atual === "geral") visaoGeral();
+  else visaoQuantitativos();
   const img = $("img");
   img.hidden = !r;
   $("controles").hidden = !r;
@@ -188,6 +254,12 @@ $("csv").onclick = () => {
   const linhas = [["prancha", "situação", "grupo", "item", "detalhe"]];
   relatorios.forEach(r => r.achados.forEach(a => linhas.push([r.nome, a.situacao, a.grupo, a.item, a.detalhe])));
   conjunto.forEach(a => linhas.push(["(conjunto)", a.situacao, "Comparação", a.item, a.detalhe]));
+  for (const t of quantitativos().tabelas) {
+    for (const l of t.linhas) {
+      const valores = t.colunas.slice(1).map((nome, k) => `${nome}: ${l.celulas[k + 1]}`).join("; ");
+      linhas.push([l.celulas[0], resultado(l.situacao), "Quantitativos: " + t.titulo, l.celulas[1], valores]);
+    }
+  }
   const blob = new Blob(["\ufeff" + linhas.map(l => l.map(c).join(";")).join("\r\n")], { type: "text/csv" });
   const link = el("a");
   link.href = URL.createObjectURL(blob);

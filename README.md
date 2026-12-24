@@ -1,1 +1,87 @@
-# Projeto-Estrutural
+# Projeto-Estrutural — conferência de documentação de pranchas
+
+Confere a **documentação** de pranchas de estruturas de concreto plotadas em PDF pelo TQS:
+se as informações obrigatórias estão presentes e se os quadros de quantitativos batem com o desenho.
+**Não avalia dimensionamento, armadura adotada nem solução estrutural.**
+
+> Os resultados são estimativas técnicas e exigem revisão humana antes de qualquer uso em obra.
+
+## Como usar
+
+Requer Python 3.10 ou mais novo.
+
+```bash
+pip install -r requirements.txt
+```
+
+```bash
+python -m pranchas.servidor
+```
+
+Abra <http://127.0.0.1:8000>, clique em **Abrir PDFs** e selecione as pranchas. Pelo terminal:
+
+```bash
+python -m pranchas prancha1.pdf prancha2.pdf
+```
+
+Tudo roda na própria máquina. Nenhuma prancha é enviada a serviços externos nem gravada pelo app.
+
+## Versão online (GitHub Pages)
+
+O mesmo motor roda dentro do navegador (Pyodide): as pranchas não são enviadas a nenhum servidor.
+A publicação é feita pelo fluxo `.github/workflows/pages.yml` a cada envio para a `main`.
+Uma vez só, em **Settings → Pages → Build and deployment**, escolha **GitHub Actions** como origem.
+
+Para montar e testar o site na sua máquina:
+
+```bash
+python -m pranchas.site _site
+```
+
+```bash
+python -m http.server -d _site 8080
+```
+
+A versão online baixa o Pyodide e o pdf.js de `cdn.jsdelivr.net`.
+
+## O que é conferido
+
+| Disciplina / bloco | Conferência |
+|---|---|
+| Documentação | carimbo, revisões (arquivo × quadro × carimbo), número da folha, fck, a/c, CAA, módulo, normas, cobrimentos, pinos de dobramento e itens por tipo de prancha |
+| Quadro de aço | quantidade × comprimento unitário = total; repetições; títulos de grupo repetidos ou trocados |
+| Resumo de aço | soma por aço e bitola, peso pela massa linear (NBR 7480) e peso total |
+| Desenho × quadro | posição, bitola, quantidade e comprimento de cada chamada `N` |
+| Protensão | comprimentos e ancoragens do quadro de cabos, resumo, e cabos da planta × quadro |
+| Entre pranchas | fck, a/c, CAA, módulo e edições das normas citadas |
+
+Cada item sai como **conforme**, **divergente**, **ausente** ou **não verificável**.
+"Não verificável" significa que o leitor não conseguiu comparar — confira manualmente.
+
+## Concreto e conjunto
+
+- fck dos pilares no corte esquemático × quadro de especificação, pavimento a pavimento.
+- Quadros de concreto e endereço do projetista iguais em todas as pranchas enviadas.
+- Informações gerais (fck, a/c, agressividade, módulo, normas, cobrimentos etc.) bastam em uma
+  prancha do conjunto. Envie todas juntas.
+
+## Limitações
+
+- Só PDF vetorial do TQS. Prancha escaneada ou de outro software não é lida. Arquivos DWG não são
+  lidos: envie o PDF plotado.
+- Usa o texto do PDF quando ele existe. O que foi plotado como traços é reconhecido pelo formato
+  (`pranchas/glifos.json`). Uma linha de desenho
+  encostada num número pode impedir a leitura. Todo "divergente" deve ser confirmado na prancha.
+- Volume de concreto e área de fôrmas não são conferidos: as pranchas usadas como referência não
+  trazem esse quadro.
+- O tipo da prancha vem do nome do arquivo (`FORMA`, `FOR_`, `ARM`, `VIG`, `LAJ`, `PRT`, `PRO_`).
+- Ajustado com 9 pranchas de dois padrões de escritório. Outros padrões de carimbo ou de quadro
+  podem exigir ajustes.
+
+## Testes
+
+```bash
+python -m unittest discover -s tests
+```
+
+Os testes usam dados fictícios. Não inclua pranchas de clientes no repositório (`.gitignore` bloqueia PDFs).

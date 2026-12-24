@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conferência de pranchas estruturais</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <h1>Conferência de pranchas</h1>
+  <span id="estado" role="status" aria-live="polite"></span>
+  <label class="botao primario">Adicionar PDFs<input class="arquivos" type="file" accept="application/pdf,.pdf" multiple></label>
+  <button id="csv" disabled>Baixar CSV</button>
+</header>
+<p id="aviso">Estimativas técnicas de conferência documental. Não avaliam a solução estrutural e exigem
+revisão humana antes de qualquer uso em obra.</p>
+
+<section id="inicio">
+  <label id="soltar">
+    <strong>Arraste as pranchas em PDF para cá</strong>
+    <span>ou clique para escolher. Envie todas as pranchas do conjunto de uma vez.</span>
+    <input class="arquivos" type="file" accept="application/pdf,.pdf" multiple>
+  </label>
+  <ul class="passos">
+    <li><b>Quantitativos</b>Posições, bitolas, quantidades, comprimentos e cabos de protensão: desenho contra quadro.</li>
+    <li><b>Documentação</b>Carimbo, revisões e informações gerais, que bastam em uma prancha do conjunto.</li>
+    <li><b id="privacidade">Privacidade</b><span id="onde"></span></li>
+  </ul>
+  <p class="nota">Lê PDF vetorial plotado pelo TQS. Prancha escaneada ou DWG não são lidos. O nome do arquivo
+  indica o tipo (FOR, ARM, VIG, LAJ, PRT, PRO).</p>
+</section>
+
+<main hidden>
+  <aside>
+    <nav id="abas" aria-label="Pranchas"></nav>
+    <div id="filtros"></div>
+    <div id="lista"></div>
+  </aside>
+  <section id="vista">
+    <div id="geral"></div>
+    <div id="controles" hidden>
+      <button id="menos" aria-label="Reduzir">−</button>
+      <button id="inteira">Folha inteira</button>
+      <button id="mais" aria-label="Ampliar">+</button>
+    </div>
+    <div id="folha"><img id="img" alt="" hidden><div id="marca"></div></div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

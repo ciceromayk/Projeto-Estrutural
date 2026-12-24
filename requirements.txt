@@ -2,3 +2,4 @@ numpy>=1.26
 pdfplumber>=0.11
 pypdfium2>=4.30
 Pillow>=10
+ezdxf>=1.3

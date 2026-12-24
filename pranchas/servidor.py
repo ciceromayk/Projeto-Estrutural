@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pypdfium2
 
-from .analise import AVISO, analisar, comparar_conjunto, nome_original
+from .analise import AVISO, analisar, comparar_conjunto, extensao, nome_original
 
 WEB = Path(__file__).parent / "web"
 ARQUIVOS = {"/": ("index.html", "text/html"), "/estilo.css": ("estilo.css", "text/css"),
@@ -62,13 +62,13 @@ class Servidor(BaseHTTPRequestHandler):
             if url.path != "/analisar":
                 return self._enviar(404, {"erro": "não encontrado"})
             nome = nome_original(parse_qs(url.query).get("nome", ["prancha.pdf"])[0])
-            if not corpo.startswith(b"%PDF"):
-                return self._enviar(400, {"erro": "o arquivo não é um PDF"})
+            tipo = extensao(corpo)
             with tempfile.TemporaryDirectory() as pasta:
-                caminho = Path(pasta) / "prancha.pdf"
+                caminho = Path(pasta) / ("prancha" + tipo)
                 caminho.write_bytes(corpo)
                 relatorio = analisar(caminho, nome)
-                relatorio["imagem"] = imagem(caminho)
+                if "imagem" not in relatorio:   # DXF e DWG já trazem o desenho em SVG
+                    relatorio["imagem"] = imagem(caminho)
             relatorio["aviso"] = AVISO
             self._enviar(200, relatorio)
         except ValueError as erro:

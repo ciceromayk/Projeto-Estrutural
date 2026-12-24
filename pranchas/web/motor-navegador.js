@@ -67,8 +67,10 @@ export const motor = {
     const copia = dados.slice(0);
     mostrar("lendo a prancha");
     const relatorio = JSON.parse(await pedir({ tipo: "analisar", nome: f.name, dados }, [dados]));
-    mostrar("desenhando");
-    relatorio.imagem = await imagem(new Uint8Array(copia));
+    if (!relatorio.imagem) {   // DXF e DWG já vêm com o desenho em SVG
+      mostrar("desenhando");
+      relatorio.imagem = await imagem(new Uint8Array(copia));
+    }
     return relatorio;
   },
   async conjunto(relatorios) {

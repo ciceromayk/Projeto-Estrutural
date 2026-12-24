@@ -72,8 +72,11 @@ de registro profissional e outros problemas de carimbo contam como **ausência d
 
 ## Limitações
 
-- Só PDF vetorial do TQS. Prancha escaneada ou de outro software não é lida. Arquivos DWG não são
-  lidos: envie o PDF plotado.
+- PDF vetorial, DWG ou DXF do TQS. Prancha escaneada ou de outro software não é lida.
+- DWG e DXF precisam ter a folha montada no espaço do modelo, em escala de papel. No computador, o
+  DWG exige o LibreDWG (`dwg2dxf`); no site, a conversão usa `@mlightcad/libredwg-web` (GPL-3.0),
+  baixado de `cdn.jsdelivr.net`. A leitura de DWG foi
+  comparada com a do PDF em cinco pranchas (022, 105, 322, 701 e 714), com os mesmos resultados.
 - Usa o texto do PDF quando ele existe. O que foi plotado como traços é reconhecido pelo formato
   (`pranchas/glifos.json`). Uma linha de desenho
   encostada num número pode impedir a leitura. Todo "divergente" deve ser confirmado na prancha.

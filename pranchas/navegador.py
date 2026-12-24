@@ -11,15 +11,14 @@ try:
 except ImportError:
     sys.modules["pypdfium2"] = types.ModuleType("pypdfium2")
 
-from .analise import AVISO, analisar, comparar_conjunto, nome_original
+from .analise import AVISO, analisar, comparar_conjunto, extensao, nome_original
 
 
 def analisar_bytes(dados, nome):
     corpo = bytes(dados.to_py() if hasattr(dados, "to_py") else dados)
-    if not corpo.startswith(b"%PDF"):
-        raise ValueError("o arquivo não é um PDF")
+    tipo = extensao(corpo)
     with tempfile.TemporaryDirectory() as pasta:
-        caminho = Path(pasta) / "prancha.pdf"
+        caminho = Path(pasta) / ("prancha" + tipo)
         caminho.write_bytes(corpo)
         relatorio = analisar(caminho, nome_original(nome))
     relatorio["aviso"] = AVISO

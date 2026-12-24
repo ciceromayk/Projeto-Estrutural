@@ -26,6 +26,24 @@ python -m pranchas prancha1.pdf prancha2.pdf
 
 Tudo roda na própria máquina. Nenhuma prancha é enviada a serviços externos nem gravada pelo app.
 
+## Versão online (GitHub Pages)
+
+O mesmo motor roda dentro do navegador (Pyodide): as pranchas não são enviadas a nenhum servidor.
+A publicação é feita pelo fluxo `.github/workflows/pages.yml` a cada envio para a `main`.
+Uma vez só, em **Settings → Pages → Build and deployment**, escolha **GitHub Actions** como origem.
+
+Para montar e testar o site na sua máquina:
+
+```bash
+python -m pranchas.site _site
+```
+
+```bash
+python -m http.server -d _site 8080
+```
+
+A versão online baixa o Pyodide e o pdf.js de `cdn.jsdelivr.net`.
+
 ## O que é conferido
 
 | Disciplina / bloco | Conferência |

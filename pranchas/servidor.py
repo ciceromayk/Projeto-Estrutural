@@ -12,7 +12,9 @@ import pypdfium2
 
 from .analise import AVISO, analisar, comparar_conjunto, nome_original
 
-PAGINA = Path(__file__).parent / "web" / "index.html"
+WEB = Path(__file__).parent / "web"
+ARQUIVOS = {"/": ("index.html", "text/html"), "/estilo.css": ("estilo.css", "text/css"),
+            "/app.js": ("app.js", "text/javascript"), "/motor.js": ("motor-servidor.js", "text/javascript")}
 LIMITE = 50 * 1024 * 1024
 LARGURA_IMAGEM = 3600
 
@@ -39,8 +41,9 @@ class Servidor(BaseHTTPRequestHandler):
         self.wfile.write(dados)
 
     def do_GET(self):
-        if urlparse(self.path).path == "/":
-            self._enviar(200, PAGINA.read_bytes(), "text/html")
+        arquivo = ARQUIVOS.get(urlparse(self.path).path)
+        if arquivo:
+            self._enviar(200, (WEB / arquivo[0]).read_bytes(), arquivo[1])
         else:
             self._enviar(404, {"erro": "não encontrado"})
 

@@ -250,8 +250,50 @@ def ler_palavras(pagina):
     return saida
 
 
+def _texto_do_arquivo(pagina):
+    """Palavras da camada de texto do PDF, quando o programa de plotagem grava uma."""
+    saida = []
+    for vertical in (False, True):
+        parte = pagina.filter(lambda o: o.get("object_type") != "char" or o["upright"] is not vertical)
+        opcoes = {"x_tolerance": 2, "y_tolerance": 2}
+        if vertical:
+            opcoes.update(line_dir_rotated="ltr", char_dir_rotated="btt")
+        saida += [Palavra(w["text"], w["x0"], w["top"], w["x1"], w["bottom"], vertical)
+                  for w in parte.extract_words(**opcoes)]
+    return saida
+
+
+def _sobrepoe(traco, p):
+    """Verdadeiro se a maior parte da palavra lida nos traços já veio no texto do arquivo.
+
+    Uma cota que só cruza um rótulo não o apaga.
+    """
+    ox = min(traco.x1, p.x1) - max(traco.x0, p.x0)
+    oy = min(traco.y1, p.y1) - max(traco.y0, p.y0)
+    area = max(traco.x1 - traco.x0, 0.5) * max(traco.h, 0.5)
+    return ox > 0 and oy > 0 and ox * oy > 0.5 * area
+
+
+def combinar(do_arquivo, dos_tracos):
+    """Há pranchas com texto e, ao mesmo tempo, rótulos desenhados em traços."""
+    grade = {}
+    for p in do_arquivo:
+        for i in range(int(p.x0 // 50), int(p.x1 // 50) + 1):
+            for j in range(int(p.y0 // 50), int(p.y1 // 50) + 1):
+                grade.setdefault((i, j), []).append(p)
+    extras = [q for q in dos_tracos
+              if not any(_sobrepoe(q, p)
+                         for i in range(int(q.x0 // 50), int(q.x1 // 50) + 1)
+                         for j in range(int(q.y0 // 50), int(q.y1 // 50) + 1)
+                         for p in grade.get((i, j), []))]
+    return do_arquivo + extras
+
+
 def abrir(caminho):
     """(largura, altura, palavras) da primeira página."""
     with pdfplumber.open(caminho) as pdf:
         pagina = pdf.pages[0]
-        return pagina.width, pagina.height, ler_palavras(pagina)
+        palavras = ler_palavras(pagina)
+        if len(pagina.chars) > 500:
+            palavras = combinar(_texto_do_arquivo(pagina), palavras)
+        return pagina.width, pagina.height, palavras

@@ -5,8 +5,9 @@ from .achados import CONFORME, DIVERGENTE, NAO_VERIFICAVEL, Achado, caixa
 from .folha import chave
 
 G = "Protensão"
-CABO = re.compile(r"^C(\d+)\s+([23])\s*Ø?\s*12\.7\s+(\d+)\s+(\d+\.\d)\s+(\d+\.\d)\s+(\d+)\s+(\d+)")
-RESUMO = re.compile(r"^([23])\s*Ø\s*12\.7\s+(\d+\.\d)\s+(\d\.\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)")
+# '"' repete as cordoalhas da linha de cima
+CABO = re.compile(r"""^C(\d+)\s+(?:([1-4])\s*Ø?\s*12\.7|(["”“″'’]+(?:\s*["”“″'’]+)*))\s+(\d+)\s+(\d+\.\d)\s+(\d+\.\d)\s+(\d+)\s+(\d+)""")
+RESUMO = re.compile(r"^([1-4])\s*Ø\s*12\.7\s+(\d+(?:\.\d)?)\s+(\d\.\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)")
 
 
 def _texto(linha):
@@ -18,13 +19,18 @@ def conferir(folha):
     titulos = folha.achar(r"RESUM0DEPR0TENSA0")
     if not titulos:
         return []
-    x0, x1 = 0, folha.largura * 0.3
-    cabos, resumo, saida = {}, {}, []
+    # as tabelas ficam junto do título do resumo
+    x0 = min(t.x0 for t in titulos) - folha.largura * 0.08
+    x1 = max(t.x1 for t in titulos) + folha.largura * 0.08
+    cabos, resumo, saida, anterior = {}, {}, [], None
     for linha in folha.linhas(x0, 0, x1, folha.altura):
         t = _texto(linha)
         m = CABO.match(t)
         if m:
-            c, n, q, unit, total, a, p = m.groups()
+            c, n, _, q, unit, total, a, p = m.groups()
+            n = anterior = n or anterior
+            if n is None:
+                continue
             cabos[int(c)] = (int(n), int(q), float(unit), float(total), int(a), int(p), caixa(*linha))
             continue
         m = RESUMO.match(t)
@@ -60,7 +66,7 @@ def conferir(folha):
         grupo = [v for v in cabos.values() if v[0] == n]
         erro = []
         soma = sum(v[3] for v in grupo)
-        if abs(soma - comp) > 0.11:
+        if abs(soma - comp) > (0.51 if comp == int(comp) else 0.11):   # resumo arredondado
             erro.append(f"comprimento: quadro soma {soma:.1f} m, resumo informa {comp} m")
         if abs(comp * massa - kg) > 1:
             erro.append(f"peso: {comp} × {massa} = {comp * massa:.0f} kg, resumo informa {kg} kg")
@@ -75,6 +81,10 @@ def conferir(folha):
     for f in folha.frases:
         for m in re.finditer(r"(\d+)XC(\d+)(?:\((\d+)X([23]))?", chave(f.texto)):
             planta.setdefault(int(m.group(2)), []).append((int(m.group(1)), m.group(4), f))
+    if not planta:   # cabos identificados um a um, só com o nome
+        for f in folha.frases:
+            if re.fullmatch(r"C\d+", f.texto.strip()) and not x0 < f.cx < x1:
+                planta.setdefault(int(f.texto.strip()[1:]), []).append((1, None, f))
     certos, ausentes = 0, []
     for c, (n, q, *_, cx) in sorted(cabos.items()):
         if c not in planta:

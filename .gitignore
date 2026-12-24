@@ -4,3 +4,5 @@ __pycache__/
 # pranchas de clientes não vão para o repositório
 *.pdf
 *.PDF
+*.dwg
+*.DWG

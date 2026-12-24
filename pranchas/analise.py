@@ -26,6 +26,9 @@ def analisar_folha(folha):
     elif documentos.tipo_da_prancha(folha.nome) in ("armação", "protensão"):
         achados.append(Achado("Quadro de aço", NAO_VERIFICAVEL, "Quadro de aço não localizado"))
     achados += protensao.conferir(folha)
+    if quadro:   # se o quadro foi lido ele existe, qualquer que seja o rótulo da coluna
+        lidos = {"Quadro de aço"} | ({"Resumo de aço"} if quadro.resumo else set())
+        achados = [a for a in achados if not (a.grupo == "Documentação" and a.item in lidos)]
     errados = [a.item for a in achados if a.item.startswith("Título errado no quadro")]
     achados = [a for a in achados if not (a.item == "Título de grupo repetido no quadro"
                and any(a.detalhe.split("”")[0].lstrip("“") in e for e in errados))]

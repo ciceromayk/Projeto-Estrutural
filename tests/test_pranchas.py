@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pranchas import aco, documentos, protensao
 from pranchas.folha import Folha, chave
+from pranchas import texto
 from pranchas.texto import Palavra, ler_palavras
 
 DIC = json.loads((Path(aco.__file__).parent / "glifos.json").read_text(encoding="utf-8"))
@@ -101,6 +102,17 @@ class TestDocumentacao(unittest.TestCase):
         folha = Folha("118-EXEMPLO-FORMA-R01.PDF", 3370, 2384, [palavra("NORMAS T CNICAS DE REFERENCIA", 100, 100)])
         ausentes = {a.item for a in documentos.conferir(folha) if a.situacao == "ausente"}
         self.assertNotIn("Lista de normas técnicas de referência", ausentes)
+
+    def test_rotulo_cruzado_por_cota_nao_e_descartado(self):
+        cota = Palavra("115", 100, 100, 108, 140, True)
+        rotulo = Palavra("REALIZACAO", 90, 110, 160, 118)
+        self.assertEqual(len(texto.combinar([cota], [rotulo])), 2)
+        self.assertEqual(len(texto.combinar([rotulo], [rotulo])), 1)
+
+    def test_chamada_com_posicao_antes_da_quantidade(self):
+        frase = "N3 2x26 Ø 8 C=219"
+        m = aco.CHAMADA_POS.search(frase)
+        self.assertEqual(m.groups(), ("3", "2", "26", "8", "219"))
 
     def test_revisao_do_arquivo_diferente_do_carimbo(self):
         folha = Folha("118-EXEMPLO-FORMA-R02.PDF", 3370, 2384,

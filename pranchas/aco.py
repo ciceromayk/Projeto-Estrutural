@@ -51,13 +51,21 @@ def _num(t):
 
 def ler_quadro(folha):
     cab = {}
-    for nome, padrao in (("tipo", r"^TIP0"), ("pos", r"^P0SI"), ("bitola", r"^BIT0LA"),
+    posicoes = [p for p in folha.achar(r"^P0S(I|$)", folha.palavras) if p.cx > folha.largura * 0.6]
+    if not posicoes:
+        return None
+    cab["pos"] = min(posicoes, key=lambda p: p.y0)
+    # os demais rótulos estão no mesmo cabeçalho; cada escritório abrevia de um jeito
+    for nome, padrao in (("tipo", r"^(TIP0|AC0$)"), ("bitola", r"^BIT"),
                          ("quant", r"^QUA"), ("unit", r"^UNI"), ("total", r"^T0T")):
-        achados = [p for p in folha.achar(padrao, folha.palavras) if p.cx > folha.largura * 0.6]
+        achados = [p for p in folha.achar(padrao, folha.palavras)
+                   if p.cx > folha.largura * 0.6 and -cab["pos"].h < p.cy - cab["pos"].cy < 2 * cab["pos"].h]
         if not achados:
             return None
         cab[nome] = min(achados, key=lambda p: p.y0)
-    x0 = cab["tipo"].x0 - 15
+    # no quadro com coluna "AÇO", os nomes dos grupos começam bem antes dela; no de coluna "TIPO" não,
+    # e alargar ali invadiria a tabela vizinha
+    x0 = cab["tipo"].x0 - (55 if chave(cab["tipo"].texto) == "AC0" else 15)
     x1 = cab["total"].x1 + 30
     centros = [cab[n].cx for n in ("tipo", "pos", "bitola", "quant", "unit", "total")]
     cortes = [(a + b) / 2 for a, b in zip(centros, centros[1:])]
@@ -180,6 +188,9 @@ def conferir_resumo(q):
 # ---------------------------------------------------------------- desenho
 
 CHAMADA = re.compile(r"(?<![\dX])(?:(\d+)X)?(\d+)N(\d+)[Ø0]?(5|63|8|10|125|16|20|25|32)(?:C/\d+)?(?:C=(\d+))?(?![\d=])")
+# outro padrão de escritório: posição antes da quantidade, 'N3 2x26 Ø 8 C=219'
+CHAMADA_POS = re.compile(r"(?<![A-Z\d])N(\d+)\s+(?:(\d+)\s*[xX]\s*)?(\d+)\s*Ø\s*(\d+(?:\.\d)?)"
+                         r"(?:\s+C/\s*\d+)?(?:\s+C=\s*(\d+))?")
 
 
 @dataclass
@@ -202,6 +213,13 @@ def chamadas(folha, q):
     comprimentos = [(f, re.match(r"^(?:C/\d+)?C=(\d+)", _k(f))) for f in fora]
     comprimentos = [(f, int(m.group(1))) for f, m in comprimentos if m]
     saida = []
+    for f in fora:
+        for m in CHAMADA_POS.finditer(f.texto):
+            if m.group(5):
+                saida.append(Chamada(int(m.group(1)), int(m.group(2) or 1) * int(m.group(3)),
+                                     float(m.group(4)), int(m.group(5)), f))
+    if saida:
+        return saida
     for f in fora:
         k = _k(f)
         for m in CHAMADA.finditer(k):
@@ -226,7 +244,7 @@ def _sem_prefixo(k):
     return re.sub(r"^ARMPUNC[A0]*", "", k.replace("-", ""))
 
 
-ELEMENTO = re.compile(r"^(?:[PVLBS]\d|DETE|FRETAGEM\d)")
+ELEMENTO = re.compile(r"^(?:[PVLBS][1-9]|DETE|DETF|FRETAGEM\d|P0SICI0NAMENT0)")
 
 
 def _empilhar(frases):
@@ -274,6 +292,12 @@ def _titulos(folha, q, minimo):
                       if r.search(k) and (not tipo or tipo.group() in k)]
         if iguais:
             grupos.setdefault(max(iguais, key=lambda j: titulos[j][0].h), []).append(i)
+    # rótulos miúdos de planta ('B317') não são títulos de detalhe: não disputam chamadas
+    if grupos:
+        altura = 0.8 * sorted(titulos[j][0].h for j in grupos)[len(grupos) // 2]
+        manter = [j for j, (t, _) in enumerate(titulos) if j in grupos or t.h >= altura]
+        grupos = {manter.index(j): v for j, v in grupos.items()}
+        titulos = [titulos[j] for j in manter]
     return [t for t, _ in titulos], grupos
 
 
@@ -300,6 +324,13 @@ def _distribuir(folha, q):
         dono[lista[0]] = j
         sobras += lista[1:]
     livres = [j for j in por_titulo if j not in grupos]
+    sem_titulo = [i for i in range(len(q.grupos)) if i not in dono and i not in sobras]
+    for i in sem_titulo:   # detalhe com outro nome ('GRAMPOS' desenhado em 'curvas horizontais')
+        g = q.grupos[i]
+        iguais = [j for j in livres if g.linhas and _acertos(g, por_titulo[j]) == len(g.linhas)]
+        if len(iguais) == 1:
+            dono[i] = iguais[0]
+            livres.remove(iguais[0])
     for i in sorted(sobras):
         g = q.grupos[i]
         melhor = max(livres, key=lambda j: _acertos(g, por_titulo[j]), default=None)

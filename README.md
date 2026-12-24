@@ -42,13 +42,16 @@ Cada item sai como **conforme**, **divergente**, **ausente** ou **não verificá
 
 ## Limitações
 
-- Só PDF vetorial do TQS. Prancha escaneada ou de outro software não é lida.
-- O texto é reconhecido pelo formato dos traços (`pranchas/glifos.json`). Uma linha de desenho
+- Só PDF vetorial do TQS. Prancha escaneada ou de outro software não é lida. Arquivos DWG não são
+  lidos: envie o PDF plotado.
+- Usa o texto do PDF quando ele existe. O que foi plotado como traços é reconhecido pelo formato
+  (`pranchas/glifos.json`). Uma linha de desenho
   encostada num número pode impedir a leitura. Todo "divergente" deve ser confirmado na prancha.
 - Volume de concreto e área de fôrmas não são conferidos: as pranchas usadas como referência não
   trazem esse quadro.
-- O tipo da prancha vem do nome do arquivo (`FORMA`, `ARM`, `VIG`, `LAJ`, `PRT`).
-- Ajustado com 5 pranchas de um único projetista. Outros padrões de carimbo ou de quadro
+- O tipo da prancha vem do nome do arquivo (`FORMA`, `FOR_`, `ARM`, `VIG`, `LAJ`, `PRT`, `PRO_`).
+- Itens que a prancha manda consultar em outra (“ver prancha 701”) ficam como não verificáveis.
+- Ajustado com 9 pranchas de dois padrões de escritório. Outros padrões de carimbo ou de quadro
   podem exigir ajustes.
 
 ## Testes

@@ -44,8 +44,8 @@ python -m http.server -d _site 8080
 
 A versão online baixa o Pyodide e o pdf.js de `cdn.jsdelivr.net`.
 
-A aba **Quantitativos** reúne as tabelas desenho × quadro, quadro × resumo de aço e cabos × resumo
-de protensão de todas as pranchas enviadas. Elas também saem no CSV.
+A aba **Quantitativos** reúne as tabelas desenho × quadro, cabo a cabo (planta × quadro), quadro × resumo
+de aço e cabos × resumo de protensão de todas as pranchas enviadas. Elas também saem no CSV.
 
 ## O que é conferido
 

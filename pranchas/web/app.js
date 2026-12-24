@@ -84,7 +84,7 @@ const resultado = s => ({ "conforme": "Confere", "divergente": "Diverge" })[s] ?
 
 // linhas das três tabelas, usadas na tela e no CSV
 function quantitativos() {
-  const desenho = [], aco = [], protensao = [], sem = [];
+  const desenho = [], aco = [], protensao = [], cabos = [], sem = [];
   relatorios.forEach((r, i) => {
     const q = r.quantitativos ?? {};
     if (!q.armadura && !q.cabos && !q.aco?.length && !q.protensao?.length) { sem.push(r.nome); return; }
@@ -95,6 +95,10 @@ function quantitativos() {
     const fracao = (certos, total) => total === undefined ? "—" : `${certos} de ${total}`;
     desenho.push({ i, situacao, celulas: [r.nome, fracao(q.armadura?.certas, q.armadura?.total),
       fracao(q.cabos?.certos, q.cabos?.total)], detalhe: problemas.map(a => `${a.item}: ${a.detalhe}`).join("; ") });
+    const par = (planta, quadro) => `${planta ?? "—"} / ${quadro ?? "—"}`;
+    for (const l of q.cabos_lista ?? []) cabos.push({ i, situacao: l.situacao, celulas: [r.nome, l.cabo,
+      par(l.cordoalhas_planta, l.cordoalhas), par(l.quantidade_planta, l.quantidade), numero(l.unitario_m, 1),
+      numero(l.calculado_m, 1), numero(l.total_m, 1), l.ancoragens ?? "—"] });
     for (const l of q.aco ?? []) aco.push({ i, situacao: l.situacao, celulas: [r.nome,
       `${l.aco} Ø ${l.bitola.toLocaleString("pt-BR")}`, numero(l.quadro_m, 1), numero(l.resumo_m), numero(l.kg)] });
     for (const l of q.pesos ?? []) aco.push({ i, situacao: l.situacao, celulas: [r.nome, `Peso total ${l.aco}`,
@@ -106,6 +110,10 @@ function quantitativos() {
   return { sem, tabelas: [
     { titulo: "Desenho × quadro", colunas: ["Prancha", "Posições de armadura conferidas", "Cabos conferidos"],
       linhas: desenho },
+    { titulo: "Cabos de protensão: planta × quadro",
+      colunas: ["Prancha", "Cabo", "Cordoalhas (planta / quadro)", "Quantidade (planta / quadro)",
+                "Comprimento unitário (m)", "Cordoalhas × quantidade × unitário (m)", "Total no quadro (m)",
+                "Ancoragens"], linhas: cabos },
     { titulo: "Quadro de aço × resumo",
       colunas: ["Prancha", "Aço e bitola (mm)", "Soma do quadro (m)", "Resumo (m)", "Peso no resumo (kg)"],
       linhas: aco },

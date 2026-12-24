@@ -3,7 +3,7 @@ import json
 import unittest
 from pathlib import Path
 
-from pranchas import aco, documentos, protensao
+from pranchas import aco, concreto, documentos, protensao
 from pranchas.folha import Folha, chave
 from pranchas import texto
 from pranchas.texto import Palavra, ler_palavras
@@ -113,6 +113,19 @@ class TestDocumentacao(unittest.TestCase):
         frase = "N3 2x26 Ø 8 C=219"
         m = aco.CHAMADA_POS.search(frase)
         self.assertEqual(m.groups(), ("3", "2", "26", "8", "219"))
+
+    def test_corte_de_fck_diferente_do_quadro(self):
+        w = lambda t, x, y, h=10: Palavra(t, x, y, x + 8 * len(t), y + h)
+        palavras = [w("6o AO 9o", 100, 100), w("(PILARES: Fck=65)", 100, 111),
+                    w("| PILARES |", 850, 190), w("C60", 860, 210), w("6º AO 15º PAV.TIPO", 830, 222, 6)]
+        achados = concreto.conferir(Folha("100-X-FOR-R00.PDF", 1000, 1000, palavras))
+        self.assertEqual([(a.situacao, a.detalhe) for a in achados],
+                         [("divergente", "quadro de especificação C60; corte esquemático fck=65")])
+
+    def test_recreativa_nao_e_registro_crea(self):
+        folha = Folha("100-X-FOR-R00.PDF", 1000, 1000, [palavra("QUADRA RECREATIVA", 100, 100)])
+        ausentes = {a.item for a in documentos.conferir(folha) if a.situacao == "ausente"}
+        self.assertIn("Registro profissional (RNP/CREA)", ausentes)
 
     def test_revisao_do_arquivo_diferente_do_carimbo(self):
         folha = Folha("118-EXEMPLO-FORMA-R02.PDF", 3370, 2384,

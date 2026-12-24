@@ -40,6 +40,12 @@ Tudo roda na própria máquina. Nenhuma prancha é enviada a serviços externos 
 Cada item sai como **conforme**, **divergente**, **ausente** ou **não verificável**.
 "Não verificável" significa que o leitor não conseguiu comparar — confira manualmente.
 
+## Concreto e conjunto
+
+- fck dos pilares no corte esquemático × quadro de especificação, pavimento a pavimento.
+- Quadros de concreto e endereço do projetista iguais em todas as pranchas enviadas.
+- Itens que uma prancha remete a outra são procurados nela, se for enviada junto.
+
 ## Limitações
 
 - Só PDF vetorial do TQS. Prancha escaneada ou de outro software não é lida. Arquivos DWG não são

@@ -9,7 +9,7 @@ TIPOS = (("FORMA", "fôrma"), ("FOR_", "fôrma"), ("PRT", "protensão"), ("PRO_"
          ("LAJ", "armação"), ("FUND", "fundação"), ("LOC", "locação"))
 
 CARIMBO = (("Cliente", "CLIENTE|REALIZA.A0"), ("Obra", None), ("Responsável técnico", "RESP0NS.{0,2}V"),
-           ("Registro profissional (RNP/CREA)", "RNP|CREA"), ("Projetista", "PR0JETISTA"),
+           ("Registro profissional (RNP/CREA)", None), ("Projetista", "PR0JETISTA"),
            ("Escala", "ESCALA"), ("Data de emissão inicial", "EMISSA0INI?CIAL"),
            ("Data da revisão", "DATA"), ("Assunto", "ASSUNT0|C0NTE.D0"),
            ("Folha", "F0LHA|PRAN?CHA"),
@@ -131,8 +131,12 @@ def conferir(folha):
     remissao = remete.group(1) if remete else None
     for item, padrao in exigidos:
         # "OBRA" sozinho é rótulo de carimbo; dentro de frase não conta
-        achou = (re.search(padrao, folha.tudo) if padrao
-                 else folha.achar(r"^0BRA:*$") or re.search("EMPREENDIMENT0", folha.tudo))
+        if item.startswith("Registro profissional"):   # palavra inteira: "RECREATIVA" não é CREA
+            achou = any(re.search(r"\b(RNP|CREA)\b", f.texto.upper()) for f in folha.frases)
+        elif padrao:
+            achou = re.search(padrao, folha.tudo)
+        else:
+            achou = folha.achar(r"^0BRA:*$") or re.search("EMPREENDIMENT0", folha.tudo)
         if achou:
             presentes.append(item)
         elif remissao and item not in dict(CARIMBO):

@@ -57,6 +57,8 @@ nav button.ativa { border-left-color:var(--tinta); background:var(--bg); font-we
 #controles { position:sticky; top:8px; left:8px; z-index:2; display:flex; gap:4px; width:max-content;
              margin:0 0 -44px 8px; padding-top:8px; }
 #geral { padding:16px; overflow-x:auto; }
+#geral td { white-space:nowrap; }
+#geral td:first-child { white-space:normal; }
 #geral:empty { display:none; }
 #geral h2 { font-size:15px; margin:0 0 10px; }
 #geral table + h2 { margin-top:22px; }

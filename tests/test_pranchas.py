@@ -98,8 +98,12 @@ class TestProtensao(unittest.TestCase):
     def test_planta_com_quantidade_diferente_do_quadro(self):
         ps = [palavra("C1 2 Ø 12.7 3 10.0 60.0 6 6", 100, 100), palavra("RESUMO DE PROTENSAO", 100, 200),
               palavra("2 Ø 12.7 60.0 0.890 53 55 6 6", 100, 230), palavra("2XC1 (2X2Ø)", 900, 300)]
-        achados = protensao.conferir(Folha("525-EXEMPLO-PRT-R00.PDF", 3370, 2384, ps))
+        dados = {}
+        achados = protensao.conferir(Folha("525-EXEMPLO-PRT-R00.PDF", 3370, 2384, ps), dados)
         self.assertEqual([a.item for a in divergencias(achados)], ["C1: planta × quadro"])
+        linha, = dados["cabos_lista"]
+        self.assertEqual((linha["cabo"], linha["quantidade_planta"], linha["quantidade"], linha["situacao"]),
+                         ("C1", 2, 3, "divergente"))
 
 
 class TestDocumentacao(unittest.TestCase):

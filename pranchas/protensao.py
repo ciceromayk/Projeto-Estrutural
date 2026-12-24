@@ -89,10 +89,20 @@ def conferir(folha, dados=None):
         for f in folha.frases:
             if re.fullmatch(r"C\d+", f.texto.strip()) and not x0 < f.cx < x1:
                 planta.setdefault(int(f.texto.strip()[1:]), []).append((1, None, f))
-    certos, ausentes = 0, []
-    for c, (n, q, *_, cx) in sorted(cabos.items()):
+    certos, ausentes, lista = 0, [], []
+    for c, (n, q, unit, total, a, p, cx) in sorted(cabos.items()):
+        # uma linha por cabo para o comparativo; "diverge" se a planta ou a própria conta não baterem
+        no_quadro = any(x.item == f"C{c}: quadro de cabos" for x in saida)
+        nd = {int(v[1]) for v in planta.get(c, []) if v[1]}
+        linha = {"cabo": f"C{c}", "cordoalhas": n, "cordoalhas_planta": "/".join(map(str, sorted(nd))) or None,
+                 "quantidade": q, "quantidade_planta": sum(v[0] for v in planta[c]) if c in planta else None,
+                 "unitario_m": unit, "total_m": total, "calculado_m": round(n * q * unit, 1),
+                 "ancoragens": f"{a}/{p}", "situacao": DIVERGENTE if no_quadro else CONFORME}
+        lista.append(linha)
         if c not in planta:
             ausentes.append(f"C{c}")
+            if not no_quadro:
+                linha["situacao"] = NAO_VERIFICAVEL
             continue
         qd = sum(v[0] for v in planta[c])
         nd = {int(v[1]) for v in planta[c] if v[1]}
@@ -102,17 +112,20 @@ def conferir(folha, dados=None):
         if nd and nd != {n}:
             erro.append(f"planta indica {'/'.join(map(str, sorted(nd)))} cordoalhas, quadro {n}")
         if erro:
+            linha["situacao"] = DIVERGENTE
             saida.append(Achado(G, DIVERGENTE, f"C{c}: planta × quadro", "; ".join(erro),
                                 caixa(*[v[2] for v in planta[c]])))
         else:
             certos += 1
     for c in sorted(set(planta) - set(cabos)):
+        lista.append({"cabo": f"C{c}", "quantidade_planta": sum(v[0] for v in planta[c]), "situacao": DIVERGENTE})
         saida.append(Achado(G, DIVERGENTE, f"C{c} está na planta e falta no quadro", "",
                             caixa(planta[c][0][2])))
     if ausentes:
         saida.append(Achado(G, NAO_VERIFICAVEL, "Cabos do quadro não localizados na planta", ", ".join(ausentes)))
     if dados is not None:
         dados["cabos"] = {"certos": certos, "total": len(cabos)}
+        dados["cabos_lista"] = lista
     if certos:
         saida.append(Achado(G, CONFORME, f"{certos} cabos conferem entre planta e quadro"))
     return saida

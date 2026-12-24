@@ -1,8 +1,9 @@
 """Junta as conferências de uma prancha e compara o conjunto."""
 import re
+import base64
 from pathlib import Path
 
-from . import aco, concreto, documentos, protensao
+from . import aco, cad, concreto, documentos, protensao
 from .achados import AUSENTE, CONFORME, DIVERGENTE, NAO_VERIFICAVEL, Achado
 from .folha import Folha
 from .texto import abrir
@@ -14,6 +15,17 @@ AVISO = ("Conferência automática de documentação. Os resultados são estimat
 def nome_original(caminho):
     # anexos podem chegar com um prefixo aleatório: 'a7c2d2c8-310-...'
     return re.sub(r"^[0-9a-f]{8}-", "", Path(caminho).name)
+
+
+def extensao(corpo):
+    """Tipo do arquivo pelo conteúdo, não pelo nome."""
+    if corpo.startswith(b"%PDF"):
+        return ".pdf"
+    if corpo.startswith(b"AC10"):
+        return ".dwg"
+    if corpo.startswith(b"AutoCAD Binary DXF") or b"SECTION" in corpo[:4096]:
+        return ".dxf"
+    raise ValueError("o arquivo não é PDF, DWG nem DXF")
 
 
 def analisar_folha(folha):
@@ -109,11 +121,18 @@ def _especificacoes(relatorios):
 
 def analisar(caminho, nome=None):
     nome = nome or nome_original(caminho)
-    largura, altura, palavras = abrir(caminho)
+    svg = None
+    if Path(caminho).suffix.lower() in (".dxf", ".dwg"):
+        largura, altura, palavras, svg = cad.abrir(caminho)
+    else:
+        largura, altura, palavras = abrir(caminho)
     if len(palavras) < 50:
         raise ValueError("Quase nenhum texto reconhecido. O leitor atende PDFs vetoriais plotados pelo TQS; "
                          "pranchas escaneadas ou de outro software ainda não são suportadas.")
-    return analisar_folha(Folha(nome, largura, altura, palavras))
+    relatorio = analisar_folha(Folha(nome, largura, altura, palavras))
+    if svg:
+        relatorio["imagem"] = "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+    return relatorio
 
 
 def comparar_conjunto(relatorios):

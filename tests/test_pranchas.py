@@ -3,7 +3,7 @@ import json
 import unittest
 from pathlib import Path
 
-from pranchas import aco, analise, concreto, documentos, protensao
+from pranchas import aco, analise, cad, concreto, documentos, protensao
 from pranchas.folha import Folha, chave
 from pranchas import texto
 from pranchas.texto import Palavra, ler_palavras
@@ -92,6 +92,28 @@ class TestAco(unittest.TestCase):
         achados = divergencias(conferir(folha_de_armacao(quant_no_desenho="18")))
         self.assertEqual([a.item for a in achados], ["P101 N1"])
         self.assertIn("18", achados[0].detalhe)
+
+
+class TestCad(unittest.TestCase):
+    def test_dxf_vira_palavras_na_posicao_da_folha(self):
+        import tempfile
+        import ezdxf
+        doc = ezdxf.new()
+        msp = doc.modelspace()
+        msp.add_lwpolyline([(0, 0), (118.9, 0), (118.9, 84.1), (0, 84.1)], close=True)
+        msp.add_text("CLASSE DE CONCRETO", height=0.3).set_placement((100, 40))
+        with tempfile.TemporaryDirectory() as pasta:
+            doc.saveas(f"{pasta}/p.dxf")
+            largura, altura, palavras, svg = cad.abrir(f"{pasta}/p.dxf")
+        self.assertEqual((round(largura), round(altura)), (3370, 2384))
+        classe = next(p for p in palavras if p.texto == "CLASSE")
+        self.assertAlmostEqual(classe.x0, 100 * 72 / 2.54, delta=1)
+        self.assertAlmostEqual(classe.y1, (84.1 - 40) * 72 / 2.54, delta=4)
+        self.assertIn("CLASSE DE CONCRETO</text>", svg)
+
+    def test_tipo_de_arquivo_vem_do_conteudo(self):
+        self.assertEqual(analise.extensao(b"AC1018..."), ".dwg")
+        self.assertRaises(ValueError, analise.extensao, b"qualquer coisa")
 
 
 class TestProtensao(unittest.TestCase):

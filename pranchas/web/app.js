@@ -4,6 +4,7 @@ const SITUACOES = { "divergente": "divergente", "ausente": "ausente", "não veri
 const QUANTITATIVOS = ["Desenho × quadro", "Protensão", "Quadro de aço", "Resumo de aço", "Concreto"];
 const $ = id => document.getElementById(id);
 const relatorios = [], falhas = [], fila = [];
+const originais = new Map();   // arquivos já escolhidos, para analisar de novo
 const visiveis = new Set(["divergente", "ausente", "não verificável"]);
 let conjunto = [], atual = "geral", zoom = 1, ocupado = false;
 
@@ -20,12 +21,14 @@ function estado(texto, girando = false) {
 }
 
 function adicionar(arquivos) {
+  arquivos.forEach(f => originais.set(f.name, f));
   fila.push(...arquivos);
   if (!ocupado) processar();
 }
 
 async function processar() {
   ocupado = true;
+  $("refazer").disabled = true;
   falhas.length = 0;
   let feitos = 0;
   while (fila.length) {
@@ -37,14 +40,15 @@ async function processar() {
     texto();
     const relogio = setInterval(texto, 1000);
     try {
-      if (!/\.pdf$/i.test(f.name)) throw new Error("o arquivo não é um PDF");
+      if (!/\.(pdf|dwg|dxf)$/i.test(f.name)) throw new Error("o arquivo não é PDF, DWG nem DXF");
       const r = await motor.analisar(f, msg => { fase = msg; texto(); });
       const ja = relatorios.findIndex(x => x.nome === r.nome);
       if (ja >= 0) relatorios[ja] = r; else relatorios.push(r);
       conjunto = await motor.conjunto(relatorios.map(({ imagem, achados, ...resto }) => resto));
       desenhar();
     } catch (e) {
-      falhas.push(`${f.name}: ${e.message}`);
+      falhas.push(e.name === "NotReadableError" ? `${f.name}: o arquivo mudou no disco; adicione de novo`
+        : `${f.name}: ${e.message}`);
     } finally {
       clearInterval(relogio);
     }
@@ -161,6 +165,8 @@ function desenhar() {
   $("inicio").hidden = temDados;
   document.querySelector("main").hidden = !temDados;
   $("csv").disabled = !temDados;
+  $("refazer").disabled = ocupado || !originais.size;
+  $("refazer").disabled = ocupado || !originais.size;
   if (!temDados) return;
 
   const abas = $("abas");
@@ -244,6 +250,8 @@ function ampliar(z) {
 $("mais").onclick = () => ampliar(zoom + 1);
 $("menos").onclick = () => ampliar(zoom - 1);
 $("inteira").onclick = () => ampliar(1);
+
+$("refazer").onclick = () => adicionar([...originais.values()]);
 
 document.querySelectorAll("input.arquivos").forEach(i => i.onchange = () => {
   adicionar([...i.files]);

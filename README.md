@@ -44,7 +44,8 @@ Cada item sai como **conforme**, **divergente**, **ausente** ou **não verificá
 
 - fck dos pilares no corte esquemático × quadro de especificação, pavimento a pavimento.
 - Quadros de concreto e endereço do projetista iguais em todas as pranchas enviadas.
-- Itens que uma prancha remete a outra são procurados nela, se for enviada junto.
+- Informações gerais (fck, a/c, agressividade, módulo, normas, cobrimentos etc.) bastam em uma
+  prancha do conjunto. Envie todas juntas.
 
 ## Limitações
 
@@ -56,7 +57,6 @@ Cada item sai como **conforme**, **divergente**, **ausente** ou **não verificá
 - Volume de concreto e área de fôrmas não são conferidos: as pranchas usadas como referência não
   trazem esse quadro.
 - O tipo da prancha vem do nome do arquivo (`FORMA`, `FOR_`, `ARM`, `VIG`, `LAJ`, `PRT`, `PRO_`).
-- Itens que a prancha manda consultar em outra (“ver prancha 701”) ficam como não verificáveis.
 - Ajustado com 9 pranchas de dois padrões de escritório. Outros padrões de carimbo ou de quadro
   podem exigir ajustes.
 

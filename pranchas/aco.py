@@ -39,6 +39,7 @@ class Quadro:
     resumo: dict     # (tipo, bitola) -> (metros, kg, caixa)
     pesos: dict      # tipo -> (kg, caixa)
     ilegiveis: list
+    carimbo: float = float("inf")   # x a partir do qual começa a coluna do carimbo
 
 
 def _num(t):
@@ -122,7 +123,7 @@ def ler_quadro(folha):
                 else:
                     ilegiveis.append((" ".join(tokens), caixa(*linha)))
     base = max((c[3] for _, _, c in resumo.values()), default=fim)
-    return Quadro(x0, base, grupos, resumo, pesos, ilegiveis)
+    return Quadro(x0, base, grupos, resumo, pesos, ilegiveis, folha.largura * 0.83)
 
 
 def conferir_quadro(q):
@@ -203,13 +204,18 @@ class Chamada:
     duvidosa: bool = False   # há falha de leitura dentro do comprimento
 
 
+def _no_desenho(p, q):
+    """À esquerda do quadro de aço, ou abaixo dele, onde o desenho pode avançar."""
+    return p.x0 < q.x0 or (p.y0 > q.base + 30 and p.x0 < q.carimbo)
+
+
 def _bitola(t):
     return {"63": 6.3, "125": 12.5}.get(t) or float(t)
 
 
 def chamadas(folha, q):
     """Chamadas de armadura com comprimento: '2x17 N4 ø6.3 C=37'."""
-    fora = [f for f in folha.frases if f.x0 < q.x0]
+    fora = [f for f in folha.frases if _no_desenho(f, q)]
     comprimentos = [(f, re.match(r"^(?:C/\d+)?C=(\d+)", _k(f))) for f in fora]
     comprimentos = [(f, int(m.group(1))) for f, m in comprimentos if m]
     saida = []
@@ -277,7 +283,7 @@ def _empilhar(frases):
 def _titulos(folha, q, minimo):
     """Títulos de elementos do desenho e os grupos do quadro que apontam para cada um."""
     grandes = unir([p for p in folha.palavras
-                    if not p.vertical and p.x0 < q.x0 and p.h >= minimo], vao=1.6)
+                    if not p.vertical and _no_desenho(p, q) and p.h >= minimo], vao=1.6)
     grandes = [(f, _sem_prefixo(chave(f.texto))) for f in _empilhar(grandes)]
     titulos = [(f, k) for f, k in grandes if ELEMENTO.match(k)]
     grupos = {}

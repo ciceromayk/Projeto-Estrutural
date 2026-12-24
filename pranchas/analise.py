@@ -34,13 +34,16 @@ def analisar_folha(folha):
     achados = [a for a in achados if not (a.item == "Título de grupo repetido no quadro"
                and any(a.detalhe.split("”")[0].lstrip("“") in e for e in errados))]
     ordem = {DIVERGENTE: 0, AUSENTE: 1, NAO_VERIFICAVEL: 2, CONFORME: 3}
-    achados.sort(key=lambda a: ordem[a.situacao])
+    # quantitativos primeiro: é neles que a conferência se concentra
+    grupos = ["Desenho × quadro", "Protensão", "Quadro de aço", "Resumo de aço", "Concreto", "Documentação"]
+    achados.sort(key=lambda a: (ordem[a.situacao], grupos.index(a.grupo)))
     return {"nome": folha.nome, "tipo": documentos.tipo_da_prancha(folha.nome),
             "largura": folha.largura, "altura": folha.altura,
             "valores": documentos.valores_de_projeto(folha),
             "normas": {n: sorted(a) for n, a in documentos.edicoes_de_normas(folha).items()},
             "resumo": {s: sum(a.situacao == s for a in achados) for s in ordem},
             "especificacao": concreto.quadro(folha), "cep": _cep_projetista(folha),
+            "gerais": documentos.gerais_presentes(folha),
             "achados": [a.dicio() for a in achados]}
 
 
@@ -57,32 +60,19 @@ def _numero(nome):
     return int(m.group(1)) if m else None
 
 
-def _remissoes(relatorios):
-    """Itens que uma prancha deixa para outra: conferidos na outra, se ela foi enviada."""
-    por_numero = {_numero(r["nome"]): r for r in relatorios}
+def _gerais(relatorios):
+    """Informações que bastam em uma prancha: só acusa o que não está em nenhuma."""
+    onde = {item: [r["nome"] for r in relatorios if item in r.get("gerais", [])]
+            for item, _ in documentos.GERAIS}
+    faltam = [i for i, nomes in onde.items() if not nomes]
+    ha = [i for i, nomes in onde.items() if nomes]
     saida = []
-    for r in relatorios:
-        pendentes = {}
-        for a in r["achados"]:
-            m = re.search(r"remete à prancha (\d+)", a["detalhe"])
-            if m and a["situacao"] == NAO_VERIFICAVEL:
-                pendentes.setdefault(int(m.group(1)), []).append(a["item"])
-        for numero, itens in pendentes.items():
-            alvo = por_numero.get(numero)
-            if not alvo:
-                saida.append({"situacao": NAO_VERIFICAVEL, "item": f"{r['nome']} remete à prancha {numero}",
-                              "detalhe": f"prancha {numero} não enviada; pendentes: {', '.join(itens)}"})
-                continue
-            tem = {i for a in alvo["achados"] if a["item"].endswith("itens obrigatórios presentes")
-                   for i in a["detalhe"].split(", ")}
-            faltam = [i for i in itens if i not in tem]
-            ha = [i for i in itens if i in tem]
-            if ha:
-                saida.append({"situacao": CONFORME, "item": f"{r['nome']}: itens localizados na prancha {numero}",
-                              "detalhe": ", ".join(ha)})
-            if faltam:
-                saida.append({"situacao": AUSENTE, "item": f"{r['nome']}: itens que faltam também na prancha {numero}",
-                              "detalhe": ", ".join(faltam)})
+    if faltam:
+        saida.append({"situacao": AUSENTE, "item": "Informações gerais não encontradas em nenhuma prancha enviada",
+                      "detalhe": ", ".join(faltam)})
+    if ha:
+        saida.append({"situacao": CONFORME, "item": f"{len(ha)} informações gerais presentes no conjunto",
+                      "detalhe": ", ".join(ha)})
     return saida
 
 
@@ -144,4 +134,4 @@ def comparar_conjunto(relatorios):
         if len(anos) > 1:
             saida.append({"situacao": DIVERGENTE, "item": f"NBR {numero} com edições diferentes no conjunto",
                           "detalhe": "; ".join(f"{a}: {', '.join(n)}" for a, n in sorted(anos.items()))})
-    return saida + _especificacoes(relatorios) + _remissoes(relatorios)
+    return saida + _especificacoes(relatorios) + _gerais(relatorios)

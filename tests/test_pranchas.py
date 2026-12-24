@@ -3,7 +3,7 @@ import json
 import unittest
 from pathlib import Path
 
-from pranchas import aco, concreto, documentos, protensao
+from pranchas import aco, analise, concreto, documentos, protensao
 from pranchas.folha import Folha, chave
 from pranchas import texto
 from pranchas.texto import Palavra, ler_palavras
@@ -95,7 +95,7 @@ class TestDocumentacao(unittest.TestCase):
     def test_item_obrigatorio_ausente(self):
         folha = Folha("118-EXEMPLO-FORMA-R01.PDF", 3370, 2384, [palavra("CLIENTE:", 3000, 2000)])
         ausentes = {a.item for a in documentos.conferir(folha) if a.situacao == "ausente"}
-        self.assertIn("Cargas adotadas", ausentes)
+        self.assertIn("Quadro de revisões (descrição)", ausentes)
         self.assertNotIn("Cliente", ausentes)
 
     def test_lista_de_normas_com_acento_nao_lido(self):
@@ -133,8 +133,14 @@ class TestDocumentacao(unittest.TestCase):
                        palavra("A FORCA DE PROTENSAO", 100, 200), palavra("fckj > 35", 100, 300)])
         ausentes = {a.item for a in documentos.conferir(folha) if a.situacao == "ausente"}
         self.assertNotIn("Quadro de cabos", ausentes)
-        self.assertNotIn("Força de protensão", ausentes)
-        self.assertIn("Resistência do concreto (fck)", ausentes)
+        self.assertEqual(documentos.gerais_presentes(folha), ["Força de protensão"])
+
+    def test_informacao_geral_basta_em_uma_prancha(self):
+        prancha = lambda nome, gerais: {"nome": nome, "gerais": gerais, "valores": {}, "achados": []}
+        saida = analise.comparar_conjunto([prancha("a", ["Cargas adotadas"]), prancha("b", [])])
+        faltam = next(a for a in saida if a["situacao"] == "ausente")["detalhe"]
+        self.assertNotIn("Cargas adotadas", faltam)
+        self.assertIn("Contraflechas", faltam)
 
     def test_revisao_do_arquivo_diferente_do_carimbo(self):
         folha = Folha("118-EXEMPLO-FORMA-R02.PDF", 3370, 2384,

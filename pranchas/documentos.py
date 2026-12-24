@@ -14,23 +14,31 @@ CARIMBO = (("Cliente", "CLIENTE|REALIZA.A0"), ("Obra", None), ("Responsável té
            ("Data da revisão", "DATA"), ("Assunto", "ASSUNT0|C0NTE.D0"),
            ("Folha", "F0LHA|PRAN?CHA"),
            ("Quadro de revisões (descrição)", "DESCRI.A0"))
-TECNICOS = (("Resistência do concreto (fck)", "FCK(?!J)|CLASSEDEC0NCRET0"), ("Relação água-cimento", "GUA[-/]?CIMENT0"),
-            ("Classe de agressividade ambiental", "AGRESSIVIDADE"),
-            ("Módulo de elasticidade", "ELASTICIDADE"),
-            ("Lista de normas técnicas de referência", "N0RMAST.{0,2}CNICAS"))
+# informações gerais: basta estarem em uma prancha do conjunto
+GERAIS = (("Resistência do concreto (fck)", "FCK(?!J)|CLASSEDEC0NCRET0"),   # 'fckj' é a da protensão
+          ("Relação água-cimento", "GUA[-/]?CIMENT0"),
+          ("Classe de agressividade ambiental", "AGRESSIVIDADE"),
+          ("Módulo de elasticidade", "ELASTICIDADE"),
+          ("Lista de normas técnicas de referência", "N0RMAST.{0,2}CNICAS"),
+          ("Cobrimentos nominais", "C0BRIMENT0"),
+          ("Diâmetro dos pinos de dobramento", "PIN0SDED0BRAMENT0"),
+          ("Cargas adotadas", "CARREGAMENT0|CARGAS"),
+          ("Legenda dos pilares", "(LEGENDAD0S|C0NVEN.A0DE)PILARES"),
+          ("Notas / observações gerais", "N0TAS|0BSERVA.0ES"),
+          ("Contraflechas", "C0NTRAFLECHA"),
+          ("Força de protensão", "F0R.A(INICIAL)?DEPR0TENSA0"),
+          ("Especificação da cordoalha", "CP190"),
+          ("Legenda das ancoragens", "LEGENDADASANC0RAGENS"))
+# quantitativos: cada prancha precisa trazer os seus
 POR_TIPO = {
-    "armação": (("Cobrimentos nominais", "C0BRIMENT0"),
-                ("Diâmetro dos pinos de dobramento", "PIN0SDED0BRAMENT0"),
-                ("Quadro de aço", "P0SI.A0|A.0P0SBIT"), ("Resumo de aço", "RESUM0(DE)?A.0")),
-    "fôrma": (("Cargas adotadas", "CARREGAMENT0|CARGAS"),
-              ("Legenda dos pilares", "(LEGENDAD0S|C0NVEN.A0DE)PILARES"),
-              ("Notas / observações gerais", "N0TAS|0BSERVA.0ES"),
-              ("Contraflechas", "C0NTRAFLECHA")),
-    "protensão": (("Quadro de cabos", "PR0TENSA0:*A.0|CAB0.{0,12}C0MPRIMENT0"), ("Resumo de protensão", "RESUM0DEPR0TENSA0"),
-                  ("Força de protensão", "F0R.A(INICIAL)?DEPR0TENSA0"),
-                  ("Especificação da cordoalha", "CP190"),
-                  ("Legenda das ancoragens", "LEGENDADASANC0RAGENS")),
+    "armação": (("Quadro de aço", "P0SI.A0|A.0P0SBIT"), ("Resumo de aço", "RESUM0(DE)?A.0")),
+    "protensão": (("Quadro de cabos", "PR0TENSA0:*A.0|CAB0.{0,12}C0MPRIMENT0"),
+                  ("Resumo de protensão", "RESUM0DEPR0TENSA0")),
 }
+
+
+def gerais_presentes(folha):
+    return [item for item, padrao in GERAIS if re.search(padrao, folha.tudo)]
 
 
 def tipo_da_prancha(nome):
@@ -129,15 +137,13 @@ def so_detalhes(folha):
 def conferir(folha):
     saida = []
     tipo = tipo_da_prancha(folha.nome)
-    exigidos = list(CARIMBO) + list(TECNICOS) + list(POR_TIPO.get(tipo, ()))
+    exigidos = list(CARIMBO) + list(POR_TIPO.get(tipo, ()))
     if tipo is None:
         saida.append(Achado(G, NAO_VERIFICAVEL, "Tipo de prancha não identificado pelo nome do arquivo",
                             "só foram conferidos os itens comuns"))
     presentes = []
     if so_detalhes(folha):   # prancha de detalhes típicos não tem cabos para quantificar
         exigidos = [(i, p) for i, p in exigidos if i not in ("Quadro de cabos", "Resumo de protensão")]
-    remete = re.search(r"(?:N0TAS.{0,40}?L0CALIZADASNAPRANCHA|VERPRANCHA)(\d+)-?(?:DETALHESGENERIC0S|(?<=\d))", folha.tudo)
-    remissao = remete.group(1) if remete else None
     for item, padrao in exigidos:
         # "OBRA" sozinho é rótulo de carimbo; dentro de frase não conta
         if item.startswith("Registro profissional"):   # palavra inteira: "RECREATIVA" não é CREA
@@ -148,18 +154,10 @@ def conferir(folha):
             achou = folha.achar(r"^0BRA:*$") or re.search("EMPREENDIMENT0", folha.tudo)
         if achou:
             presentes.append(item)
-        elif remissao and item not in dict(CARIMBO):
-            saida.append(Achado(G, NAO_VERIFICAVEL, item,
-                                f"não está nesta prancha, que remete à prancha {remissao}", ""))
         else:
             saida.append(Achado(G, AUSENTE, item, f"não localizado na prancha de {tipo or 'tipo desconhecido'}"))
     if presentes:
         saida.append(Achado(G, CONFORME, f"{len(presentes)} itens obrigatórios presentes", ", ".join(presentes)))
-
-    cabecalho = folha.achar(r"QUADR0DEESPECIFICA")
-    if cabecalho and not re.search(r"CLASSEDEC0NCRET0|FCK(?!J)", folha.tudo):
-        saida.append(Achado(G, AUSENTE, "Quadro de especificação está vazio",
-                            "o título aparece, sem classe de concreto, a/c ou módulo", caixa(cabecalho[0])))
 
     anos = edicoes_de_normas(folha)
     for norma, por_ano in sorted(anos.items()):

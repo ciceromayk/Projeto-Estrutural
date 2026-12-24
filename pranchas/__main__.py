@@ -13,7 +13,7 @@ for caminho in sys.argv[1:]:
     print("  " + " | ".join(f"{k}: {v}" for k, v in r["resumo"].items()))
     for a in r["achados"]:
         print(f"  [{a['situacao']}] {a['grupo']} — {a['item']}" + (f": {a['detalhe']}" if a["detalhe"] else ""))
-if len(relatorios) > 1:
+if relatorios:
     print("\n## Conjunto")
     for a in comparar_conjunto(relatorios):
         print(f"  [{a['situacao']}] {a['item']}: {a['detalhe']}")

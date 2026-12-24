@@ -99,7 +99,7 @@ $("arquivos").onchange = async ev => {
       desenhar();
     } catch (e) { falhas.push(`${f.name}: ${e.message}`); }
   }
-  if (relatorios.length > 1) {
+  if (relatorios.length) {
     const semImagem = relatorios.map(({imagem, achados, ...r}) => r);
     try { conjunto = (await enviar("/conjunto", JSON.stringify(semImagem))).achados; }
     catch (e) { falhas.push(e.message); }

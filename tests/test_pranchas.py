@@ -117,7 +117,7 @@ class TestDocumentacao(unittest.TestCase):
     def test_corte_de_fck_diferente_do_quadro(self):
         w = lambda t, x, y, h=10: Palavra(t, x, y, x + 8 * len(t), y + h)
         palavras = [w("6o AO 9o", 100, 100), w("(PILARES: Fck=65)", 100, 111),
-                    w("| PILARES |", 850, 190), w("C60", 860, 210), w("6º AO 15º PAV.TIPO", 830, 222, 6)]
+                    w("| PILARES |", 850, 190), w("C60", 860, 210), w("A/C=0.50", 940, 210), w("6º AO 15º PAV.TIPO", 830, 222, 6)]
         achados = concreto.conferir(Folha("100-X-FOR-R00.PDF", 1000, 1000, palavras))
         self.assertEqual([(a.situacao, a.detalhe) for a in achados],
                          [("divergente", "quadro de especificação C60; corte esquemático fck=65")])

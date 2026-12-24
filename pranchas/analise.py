@@ -34,6 +34,10 @@ def analisar_folha(folha):
     errados = [a.item for a in achados if a.item.startswith("Título errado no quadro")]
     achados = [a for a in achados if not (a.item == "Título de grupo repetido no quadro"
                and any(a.detalhe.split("”")[0].lstrip("“") in e for e in errados))]
+    # "divergente" é só valor que não bate; problema de carimbo ou texto conta como informação ausente
+    for a in achados:
+        if a.grupo == "Documentação" and a.situacao == DIVERGENTE:
+            a.situacao = AUSENTE
     ordem = {DIVERGENTE: 0, AUSENTE: 1, NAO_VERIFICAVEL: 2, CONFORME: 3}
     # quantitativos primeiro: é neles que a conferência se concentra
     grupos = ["Desenho × quadro", "Protensão", "Quadro de aço", "Resumo de aço", "Concreto", "Documentação"]
@@ -98,7 +102,7 @@ def _especificacoes(relatorios):
         saida.append({"situacao": CONFORME, "item": "Quadros de concreto iguais entre pranchas",
                       "detalhe": f"{iguais} linha(s) repetida(s) em mais de uma prancha"})
     if len(ceps) > 1:
-        saida.append({"situacao": DIVERGENTE, "item": "Endereço do projetista diferente entre carimbos",
+        saida.append({"situacao": AUSENTE, "item": "Endereço do projetista diferente entre carimbos",
                       "detalhe": "; ".join(f"CEP {c}: {', '.join(n)}" for c, n in ceps.items())})
     return saida
 

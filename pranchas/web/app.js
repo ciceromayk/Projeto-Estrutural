@@ -54,14 +54,13 @@ async function processar() {
   desenhar();
 }
 
-const contar = (achados, situacao, quantitativo) => achados.filter(a =>
-  a.situacao === situacao && (quantitativo === undefined || QUANTITATIVOS.includes(a.grupo) === quantitativo)).length;
+const contar = (achados, situacao) => achados.filter(a => a.situacao === situacao).length;
 
 function visaoGeral() {
   const geral = $("geral");
   geral.replaceChildren(el("h2", "Visão geral"));
   const tabela = el("table"), cab = el("tr"), corpo = el("tbody");
-  ["Prancha", "Divergências de quantitativos", "Divergências de documentação", "Ausentes", "Conferir à mão"]
+  ["Prancha", "Divergências", "Ausência de informação", "Conferir à mão"]
     .forEach(t => cab.append(el("th", t)));
   const thead = el("thead");
   thead.append(cab);
@@ -69,8 +68,7 @@ function visaoGeral() {
     const tr = el("tr");
     tr.tabIndex = 0;
     tr.append(el("td", r.nome));
-    [[contar(r.achados, "divergente", true), "alerta"], [contar(r.achados, "divergente", false), "alerta"],
-     [contar(r.achados, "ausente"), "falta"], [contar(r.achados, "não verificável"), ""]]
+    [[contar(r.achados, "divergente"), "alerta"], [contar(r.achados, "ausente"), "falta"], [contar(r.achados, "não verificável"), ""]]
       .forEach(([n, cls]) => tr.append(el("td", String(n), n ? cls : "")));
     tr.onclick = () => abrir(i);
     tr.onkeydown = e => { if (e.key === "Enter") abrir(i); };

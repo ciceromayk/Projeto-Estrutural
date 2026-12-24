@@ -96,7 +96,10 @@ function quantitativos() {
     desenho.push({ i, situacao, celulas: [r.nome, fracao(q.armadura?.certas, q.armadura?.total),
       fracao(q.cabos?.certos, q.cabos?.total)], detalhe: problemas.map(a => `${a.item}: ${a.detalhe}`).join("; ") });
     const par = (planta, quadro) => `${planta ?? "—"} / ${quadro ?? "—"}`;
-    for (const l of q.cabos_lista ?? []) cabos.push({ i, situacao: l.situacao, celulas: [r.nome, l.cabo,
+    for (const l of q.cabos_lista ?? []) cabos.push({ i, situacao: l.situacao,
+      // sem cordoalhas na planta, "confere" vale só para o restante da linha
+      rotulo: l.situacao === "conforme" && !l.cordoalhas_planta ? "Confere quantidade; cordoalhas não lidas" : undefined,
+      celulas: [r.nome, l.cabo,
       par(l.cordoalhas_planta, l.cordoalhas), par(l.quantidade_planta, l.quantidade), numero(l.unitario_m, 1),
       numero(l.calculado_m, 1), numero(l.total_m, 1), l.ancoragens ?? "—"] });
     for (const l of q.aco ?? []) aco.push({ i, situacao: l.situacao, celulas: [r.nome,
@@ -135,7 +138,7 @@ function visaoQuantitativos() {
       const tr = el("tr");
       tr.tabIndex = 0;
       l.celulas.forEach(c => tr.append(el("td", c)));
-      tr.append(el("td", resultado(l.situacao), { "divergente": "alerta", "não verificável": "falta" }[l.situacao]));
+      tr.append(el("td", l.rotulo ?? resultado(l.situacao), { "divergente": "alerta", "não verificável": "falta" }[l.situacao]));
       if (l.detalhe) tr.title = l.detalhe;
       tr.onclick = () => abrir(l.i);
       tr.onkeydown = e => { if (e.key === "Enter") abrir(l.i); };
@@ -263,7 +266,7 @@ $("csv").onclick = () => {
   for (const t of quantitativos().tabelas) {
     for (const l of t.linhas) {
       const valores = t.colunas.slice(1).map((nome, k) => `${nome}: ${l.celulas[k + 1]}`).join("; ");
-      linhas.push([l.celulas[0], resultado(l.situacao), "Quantitativos: " + t.titulo, l.celulas[1], valores]);
+      linhas.push([l.celulas[0], l.rotulo ?? resultado(l.situacao), "Quantitativos: " + t.titulo, l.celulas[1], valores]);
     }
   }
   const blob = new Blob(["\ufeff" + linhas.map(l => l.map(c).join(";")).join("\r\n")], { type: "text/csv" });

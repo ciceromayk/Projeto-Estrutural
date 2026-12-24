@@ -127,6 +127,15 @@ class TestDocumentacao(unittest.TestCase):
         ausentes = {a.item for a in documentos.conferir(folha) if a.situacao == "ausente"}
         self.assertIn("Registro profissional (RNP/CREA)", ausentes)
 
+    def test_prancha_de_detalhes_genericos_de_protensao(self):
+        folha = Folha("701-X-PRO_DET-R00.PDF", 1000, 1000,
+                      [palavra("DETALHE GENERICO DAS ANCORAGENS", 100, 100),
+                       palavra("A FORCA DE PROTENSAO", 100, 200), palavra("fckj > 35", 100, 300)])
+        ausentes = {a.item for a in documentos.conferir(folha) if a.situacao == "ausente"}
+        self.assertNotIn("Quadro de cabos", ausentes)
+        self.assertNotIn("Força de protensão", ausentes)
+        self.assertIn("Resistência do concreto (fck)", ausentes)
+
     def test_revisao_do_arquivo_diferente_do_carimbo(self):
         folha = Folha("118-EXEMPLO-FORMA-R02.PDF", 3370, 2384,
                       [palavra("R01", 2900, 1900), palavra("10/01/2026", 2990, 1900)])

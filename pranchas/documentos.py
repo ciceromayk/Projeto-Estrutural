@@ -14,7 +14,7 @@ CARIMBO = (("Cliente", "CLIENTE|REALIZA.A0"), ("Obra", None), ("Responsável té
            ("Data da revisão", "DATA"), ("Assunto", "ASSUNT0|C0NTE.D0"),
            ("Folha", "F0LHA|PRAN?CHA"),
            ("Quadro de revisões (descrição)", "DESCRI.A0"))
-TECNICOS = (("Resistência do concreto (fck)", "FCK|CLASSEDEC0NCRET0"), ("Relação água-cimento", "GUA[-/]?CIMENT0"),
+TECNICOS = (("Resistência do concreto (fck)", "FCK(?!J)|CLASSEDEC0NCRET0"), ("Relação água-cimento", "GUA[-/]?CIMENT0"),
             ("Classe de agressividade ambiental", "AGRESSIVIDADE"),
             ("Módulo de elasticidade", "ELASTICIDADE"),
             ("Lista de normas técnicas de referência", "N0RMAST.{0,2}CNICAS"))
@@ -27,7 +27,7 @@ POR_TIPO = {
               ("Notas / observações gerais", "N0TAS|0BSERVA.0ES"),
               ("Contraflechas", "C0NTRAFLECHA")),
     "protensão": (("Quadro de cabos", "PR0TENSA0:*A.0|CAB0.{0,12}C0MPRIMENT0"), ("Resumo de protensão", "RESUM0DEPR0TENSA0"),
-                  ("Força de protensão", "F0R.AINICIALDEPR0TENSA0"),
+                  ("Força de protensão", "F0R.A(INICIAL)?DEPR0TENSA0"),
                   ("Especificação da cordoalha", "CP190"),
                   ("Legenda das ancoragens", "LEGENDADASANC0RAGENS")),
 }
@@ -119,6 +119,13 @@ def edicoes_de_normas(folha):
     return anos
 
 
+def so_detalhes(folha):
+    """Protensão apenas com detalhes genéricos: sem resumo e sem cabos identificados em planta."""
+    return (tipo_da_prancha(folha.nome) == "protensão" and "DETALHEGENERIC0" in folha.tudo
+            and "RESUM0DE" not in folha.tudo
+            and not any(re.fullmatch(r"C\d+", f.texto.strip()) for f in folha.frases))
+
+
 def conferir(folha):
     saida = []
     tipo = tipo_da_prancha(folha.nome)
@@ -127,6 +134,8 @@ def conferir(folha):
         saida.append(Achado(G, NAO_VERIFICAVEL, "Tipo de prancha não identificado pelo nome do arquivo",
                             "só foram conferidos os itens comuns"))
     presentes = []
+    if so_detalhes(folha):   # prancha de detalhes típicos não tem cabos para quantificar
+        exigidos = [(i, p) for i, p in exigidos if i not in ("Quadro de cabos", "Resumo de protensão")]
     remete = re.search(r"(?:N0TAS.{0,40}?L0CALIZADASNAPRANCHA|VERPRANCHA)(\d+)-?(?:DETALHESGENERIC0S|(?<=\d))", folha.tudo)
     remissao = remete.group(1) if remete else None
     for item, padrao in exigidos:
@@ -148,7 +157,7 @@ def conferir(folha):
         saida.append(Achado(G, CONFORME, f"{len(presentes)} itens obrigatórios presentes", ", ".join(presentes)))
 
     cabecalho = folha.achar(r"QUADR0DEESPECIFICA")
-    if cabecalho and not re.search(r"CLASSEDEC0NCRET0|FCK", folha.tudo):
+    if cabecalho and not re.search(r"CLASSEDEC0NCRET0|FCK(?!J)", folha.tudo):
         saida.append(Achado(G, AUSENTE, "Quadro de especificação está vazio",
                             "o título aparece, sem classe de concreto, a/c ou módulo", caixa(cabecalho[0])))
 

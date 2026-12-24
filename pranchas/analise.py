@@ -23,7 +23,7 @@ def analisar_folha(folha):
         achados += aco.conferir_quadro(quadro)
         achados += aco.conferir_resumo(quadro)
         achados += aco.conferir_desenho(folha, quadro)
-    elif documentos.tipo_da_prancha(folha.nome) in ("armação", "protensão"):
+    elif documentos.tipo_da_prancha(folha.nome) in ("armação", "protensão") and not documentos.so_detalhes(folha):
         achados.append(Achado("Quadro de aço", NAO_VERIFICAVEL, "Quadro de aço não localizado"))
     achados += protensao.conferir(folha)
     achados += concreto.conferir(folha)

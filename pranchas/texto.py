@@ -1,5 +1,7 @@
 """Reconhece os símbolos e monta as palavras, na horizontal e na vertical."""
 import json
+import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +25,7 @@ class Palavra:
     x1: float
     y1: float
     vertical: bool = False
+    do_arquivo: bool = False   # veio da camada de texto (PDF ou CAD), não do reconhecimento dos traços
 
     @property
     def h(self):
@@ -250,15 +253,68 @@ def ler_palavras(pagina):
     return saida
 
 
+def _angulo(c):
+    a, b = c["matrix"][:2]
+    return math.degrees(math.atan2(b, a))
+
+
+def _inclinado(c):
+    resto = abs(_angulo(c)) % 90
+    return 3 < resto < 87
+
+
+def _linhas_inclinadas(chars):
+    """Texto escrito ao longo de uma barra inclinada vira uma frase só ('N15 17 Ø 10 C/8 C=491')."""
+    grupos = {}
+    for c in chars:
+        grupos.setdefault(round(_angulo(c) / 2) * 2, []).append(c)
+    saida = []
+    for ang, cs in grupos.items():
+        dx, dy = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+        linhas = []
+        # origem do caractere (e, f): ao longo da linha e na perpendicular
+        for c in sorted(cs, key=lambda c: -dy * c["matrix"][4] + dx * c["matrix"][5]):
+            normal = -dy * c["matrix"][4] + dx * c["matrix"][5]
+            if linhas and abs(normal - linhas[-1][0]) < 0.4 * c["size"]:
+                linhas[-1][1].append(c)
+            else:
+                linhas.append([normal, [c]])
+        for _, lcs in linhas:
+            lcs.sort(key=lambda c: dx * c["matrix"][4] + dy * c["matrix"][5])
+            texto, fim = "", None
+            for c in lcs:
+                ini = dx * c["matrix"][4] + dy * c["matrix"][5]
+                if fim is not None and ini - fim > 0.35 * c["size"]:
+                    # palavras distantes na mesma reta são rótulos diferentes
+                    if ini - fim > 3 * c["size"]:
+                        saida.append(_palavra_inclinada(texto, usados))
+                        texto = ""
+                    else:
+                        texto += " "
+                if not texto:
+                    usados = []
+                texto += c["text"]
+                usados.append(c)
+                fim = ini + c["size"] * 0.62
+            saida.append(_palavra_inclinada(texto, usados))
+    return [p for p in saida if p.texto.strip()]
+
+
+def _palavra_inclinada(texto, cs):
+    return Palavra(texto, min(c["x0"] for c in cs), min(c["top"] for c in cs),
+                   max(c["x1"] for c in cs), max(c["bottom"] for c in cs), do_arquivo=True)
+
+
 def _texto_do_arquivo(pagina):
     """Palavras da camada de texto do PDF, quando o programa de plotagem grava uma."""
-    saida = []
+    saida = _linhas_inclinadas([c for c in pagina.chars if _inclinado(c)])
     for vertical in (False, True):
-        parte = pagina.filter(lambda o: o.get("object_type") != "char" or o["upright"] is not vertical)
+        parte = pagina.filter(lambda o: o.get("object_type") != "char"
+                              or (o["upright"] is not vertical and not _inclinado(o)))
         opcoes = {"x_tolerance": 2, "y_tolerance": 2}
         if vertical:
             opcoes.update(line_dir_rotated="ltr", char_dir_rotated="btt")
-        saida += [Palavra(w["text"], w["x0"], w["top"], w["x1"], w["bottom"], vertical)
+        saida += [Palavra(w["text"], w["x0"], w["top"], w["x1"], w["bottom"], vertical, True)
                   for w in parte.extract_words(**opcoes)]
     return saida
 
@@ -281,6 +337,8 @@ def combinar(do_arquivo, dos_tracos):
         for i in range(int(p.x0 // 50), int(p.x1 // 50) + 1):
             for j in range(int(p.y0 // 50), int(p.y1 // 50) + 1):
                 grade.setdefault((i, j), []).append(p)
+    # traços de linhas de chamada e cotas lidos como '1-|' ou '--||R' só atrapalham
+    dos_tracos = [q for q in dos_tracos if not (re.fullmatch(r"[-|/\\.JR1_~ ]+", q.texto) and re.search(r"[-|]", q.texto))]
     extras = [q for q in dos_tracos
               if not any(_sobrepoe(q, p)
                          for i in range(int(q.x0 // 50), int(q.x1 // 50) + 1)

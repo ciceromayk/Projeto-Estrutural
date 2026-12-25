@@ -229,9 +229,12 @@ def chamadas(folha, q):
     saida = []
     for f in fora:
         for m in CHAMADA_POS.finditer(f.texto):
-            if m.group(5):
+            comp = m.group(5)
+            if not comp and not f.texto[m.end():].strip():
+                comp = _comprimento_abaixo(f, fora)
+            if comp:
                 saida.append(Chamada(int(m.group(1)), int(m.group(2) or 1) * int(m.group(3)),
-                                     float(m.group(4)), int(m.group(5)), f))
+                                     float(m.group(4)), int(comp), f))
     if saida:
         return saida
     for f in fora:
@@ -247,6 +250,29 @@ def chamadas(folha, q):
                                      _bitola(m.group(4)), int(comp), f,
                                      bool(re.search(r"C=(\s+\d|\d+\s\d)", f.texto))))
     return saida
+
+
+def _comprimento_abaixo(f, frases):
+    """'N10 48 Ø 8' com 'C/12 C=162' na linha seguinte (à direita, no texto vertical)."""
+    h = (f.x1 - f.x0) if f.vertical else f.h
+    candidatos = []
+    for g in frases:
+        if g is f or g.vertical != f.vertical:
+            continue
+        m = re.search(r"(?:^|\s)(?:C/\s*\d+\s+)?C=\s*(\d+)$", g.texto.strip())
+        if not m:
+            continue
+        if f.vertical:   # avanço do texto = y para cima; linha seguinte = x maior
+            ao_lado = g.x1 > f.x1 and g.x0 >= f.x0 - 1 and g.x1 - f.x1 < 2.5 * h
+            cruza = min(f.y1, g.y1) - max(f.y0, g.y0) > 0
+            dist = g.x0 - f.x0
+        else:
+            ao_lado = g.y1 > f.y1 and g.y0 >= f.y0 - 1 and g.y1 - f.y1 < 2.5 * h
+            cruza = min(f.x1, g.x1) - max(f.x0, g.x0) > 0
+            dist = g.y0 - f.y0
+        if ao_lado and cruza:
+            candidatos.append((dist, m.group(1)))
+    return min(candidatos)[1] if candidatos else None
 
 
 def _k(f):
@@ -297,7 +323,13 @@ def _titulos(folha, q, minimo):
     grupos = {}
     for i, g in enumerate(q.grupos):
         nome = _sem_prefixo(chave(g.nome))
-        iguais = [j for j, (_, k) in enumerate(titulos) if k.startswith(nome)]
+        # sem espaços, 'V1 14X100' começa com 'V11': o nome tem de acabar onde acaba a palavra
+        primeira = [_sem_prefixo(chave(f.texto.split()[0])) if f.texto.split() else "" for f, _ in titulos]
+        iguais = [j for j, (_, k) in enumerate(titulos)
+                  if k.startswith(nome) and (len(k) == len(nome) or not nome[-1:].isdigit()
+                                             or not k[len(nome)].isdigit() or primeira[j] == nome)]
+        exatos = [j for j in iguais if primeira[j] == nome]
+        iguais = exatos or iguais
         if not iguais:
             primeiro = re.split(r"=|H0RIZ|0RIZ|VERTIC|\(", nome)[0]
             tipo = re.search(r"\(TIP0\w\)", nome)
@@ -324,6 +356,11 @@ def _acertos(grupo, chamadas_do_titulo):
 def _distribuir(folha, q):
     """(chamadas por grupo, avisos sobre títulos) — um título vale para um grupo só."""
     ch = chamadas(folha, q)
+    if len(q.grupos) == 1:
+        # planta inteira de laje ou escada: o título fica embaixo do desenho e L1, L2 são nomes de laje
+        nome = chave(q.grupos[0].nome)
+        if len(nome) > 12 and any(nome in chave(f.texto) for f in folha.frases if _no_desenho(f, q)):
+            return ch, {0: list(ch)}, []
     alturas = sorted(c.frase.h if not c.frase.vertical else c.frase.x1 - c.frase.x0 for c in ch)
     titulos, grupos = _titulos(folha, q, 1.4 * alturas[len(alturas) // 2])
     por_titulo = {}
@@ -362,6 +399,16 @@ def _distribuir(folha, q):
     return ch, por_grupo, avisos
 
 
+def _citada(folha, pos, chamadas_do_grupo):
+    """Se 'N<pos>' aparece em algum texto da região do detalhe, mesmo sem chamada completa."""
+    fr = [c.frase for c in chamadas_do_grupo]
+    x0, y0 = min(f.x0 for f in fr) - 40, min(f.y0 for f in fr) - 40
+    x1, y1 = max(f.x1 for f in fr) + 40, max(f.y1 for f in fr) + 40
+    r = re.compile(rf"(?<![A-Z\d])N\s*{pos}(?!\d)")
+    return any(x0 <= p.cx <= x1 and y0 <= p.cy <= y1 and r.search(p.texto.upper())
+               for p in folha.palavras + folha.frases)
+
+
 def _realocar(q, por_grupo):
     """Detalhes à parte ('Det. F601') podem ficar mais perto do título vizinho.
 
@@ -397,8 +444,13 @@ def conferir_desenho(folha, q, dados=None):
             item = f"{g.nome} N{l.pos}"
             cs = desenho.pop(l.pos, None)
             if not cs:
-                saida.append(Achado("Desenho × quadro", NAO_VERIFICAVEL, item,
-                                    "chamada com comprimento não encontrada no desenho", l.caixa))
+                if folha.com_texto and por_grupo[i] and not _citada(folha, l.pos, por_grupo[i]):
+                    saida.append(Achado("Desenho × quadro", DIVERGENTE, f"{item} está no quadro e falta no desenho",
+                                        f"{l.quant} Ø{l.bitola:g} C={l.unit} no quadro; N{l.pos} não aparece no detalhe",
+                                        l.caixa))
+                else:
+                    saida.append(Achado("Desenho × quadro", NAO_VERIFICAVEL, item,
+                                        "chamada com comprimento não encontrada no desenho", l.caixa))
                 continue
             if any(c.duvidosa for c in cs):
                 saida.append(Achado("Desenho × quadro", NAO_VERIFICAVEL, item,

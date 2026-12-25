@@ -101,6 +101,44 @@ class TestAco(unittest.TestCase):
         self.assertIn("18", achados[0].detalhe)
 
 
+class TestNorcalc(unittest.TestCase):
+    """Chamada com a posição antes da quantidade e texto vindo do arquivo."""
+
+    def folha(self, chamadas, do_arquivo=True):
+        ps = [palavra("V1 14X50", 100, 50, 17)] + chamadas
+        colunas = {"AÇO": 2000, "POS": 2050, "BIT": 2100, "QUANT": 2160, "UNIT": 2210, "TOTAL": 2270}
+        ps += [palavra(t, x, 40) for t, x in colunas.items()]
+        ps.append(palavra("V1", 2000, 70))
+        for y, linha in ((85, ("50A", "1", "10", "20", "350", "7000")), (95, ("50A", "2", "8", "4", "200", "800"))):
+            for t, x in zip(linha, (2000, 2062, 2100, 2174, 2215, 2275)):
+                ps.append(palavra(t, x, y))
+        for p in ps:
+            p.do_arquivo = do_arquivo
+        return Folha("335-EXEMPLO-VIG-R00.PDF", 2384, 1684, ps)
+
+    def test_comprimento_na_linha_de_baixo(self):
+        f = self.folha([palavra("N1 20 Ø 10", 100, 200), palavra("C/15 C=350", 100, 206.5),
+                        palavra("N2 4 Ø 8 C=200", 100, 260)])
+        achados = aco.conferir_desenho(f, aco.ler_quadro(f))
+        self.assertEqual(divergencias(achados), [])
+        self.assertTrue(any(a.item.startswith("2 posições conferem") for a in achados))
+
+    def test_posicao_que_nao_aparece_no_detalhe(self):
+        chamadas = [palavra("N1 20 Ø 10 C=350", 100, 200)]
+        achados = aco.conferir_desenho(self.folha(chamadas), aco.ler_quadro(self.folha(chamadas)))
+        self.assertEqual([a.item for a in divergencias(achados)], ["V1 N2 está no quadro e falta no desenho"])
+        # lido dos traços, a falta pode ser falha de leitura: fica para conferir à mão
+        f = self.folha([palavra("N1 20 Ø 10 C=350", 100, 200)], do_arquivo=False)
+        achados = aco.conferir_desenho(f, aco.ler_quadro(f))
+        self.assertEqual(divergencias(achados), [])
+        self.assertTrue(any(a.item == "V1 N2" and a.situacao == "não verificável" for a in achados))
+
+    def test_traco_lido_como_letra_nao_gruda_no_texto(self):
+        do_arquivo = [palavra("N14", 100, 200)]
+        ruido = [palavra("--||R", 140, 180), palavra("1", 300, 300)]
+        self.assertEqual([p.texto for p in texto.combinar(do_arquivo, ruido)], ["N14", "1"])
+
+
 class TestCad(unittest.TestCase):
     def test_dxf_vira_palavras_na_posicao_da_folha(self):
         import tempfile

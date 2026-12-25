@@ -6,7 +6,7 @@ from .folha import chave
 
 G = "Documentação"
 TIPOS = (("FORMA", "fôrma"), ("FOR_", "fôrma"), ("PRT", "protensão"), ("PRO_", "protensão"), ("ARM", "armação"), ("VIGA", "armação"), ("VIG", "armação"),
-         ("LAJ", "armação"), ("FUND", "fundação"), ("LOC", "locação"))
+         ("LAJ", "armação"), ("ESC_", "armação"), ("ESCADA", "armação"), ("FUND", "fundação"), ("LOC", "locação"))
 
 CARIMBO = (("Cliente", "CLIENTE|REALIZA.A0"), ("Obra", None), ("Responsável técnico", "RESP0NS.{0,2}V"),
            ("Registro profissional (RNP/CREA)", None), ("Projetista", "PR0JETISTA"),

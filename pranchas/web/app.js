@@ -1,4 +1,5 @@
 import { motor } from "./motor.js";
+import { gerarPdf } from "./relatorio.js";
 
 const SITUACOES = { "divergente": "divergente", "ausente": "ausente", "não verificável": "nv", "conforme": "conforme" };
 const QUANTITATIVOS = ["Desenho × quadro", "Protensão", "Quadro de aço", "Resumo de aço", "Concreto"];
@@ -184,6 +185,7 @@ function desenhar() {
   $("inicio").hidden = temDados;
   document.querySelector("main").hidden = !temDados;
   $("csv").disabled = !temDados;
+  $("pdf").disabled = !temDados || ocupado;
   $("refazer").disabled = ocupado || !originais.size;
   if (!temDados) return;
 
@@ -329,6 +331,22 @@ $("csv").onclick = () => {
   link.download = "conferencia-pranchas.csv";
   link.click();
   URL.revokeObjectURL(link.href);
+};
+
+$("pdf").onclick = async () => {
+  if (ocupado) return;
+  ocupado = true;
+  $("pdf").disabled = true;
+  try {
+    await gerarPdf({ relatorios, conjunto, tabelas: quantitativos().tabelas, revisao, rotulos: REVISOES,
+                     avisar: msg => estado(msg, !!msg) });
+    estado("Relatório PDF gerado.");
+  } catch (e) {
+    estado("Falha ao gerar o PDF: " + e.message);
+  } finally {
+    ocupado = false;
+    desenhar();
+  }
 };
 
 $("onde").textContent = motor.onde;

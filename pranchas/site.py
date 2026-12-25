@@ -15,7 +15,7 @@ RODAS = {"rodas": ("pdfplumber==0.11.10", "pdfminer.six==20260107"),
 def montar(destino):
     destino = Path(destino)
     destino.mkdir(parents=True, exist_ok=True)
-    for nome in ("index.html", "estilo.css", "app.js", "worker.js"):
+    for nome in ("index.html", "estilo.css", "app.js", "relatorio.js", "worker.js"):
         shutil.copy(PACOTE / "web" / nome, destino / nome)
     shutil.copy(PACOTE / "web" / "motor-navegador.js", destino / "motor.js")
     with zipfile.ZipFile(destino / "pranchas.zip", "w", zipfile.ZIP_DEFLATED) as z:

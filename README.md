@@ -42,10 +42,16 @@ python -m pranchas.site _site
 python -m http.server -d _site 8080
 ```
 
-A versão online baixa o Pyodide e o pdf.js de `cdn.jsdelivr.net`.
+A versão online baixa o Pyodide, o pdf.js e o jsPDF de `cdn.jsdelivr.net`.
 
 A aba **Quantitativos** reúne as tabelas desenho × quadro, cabo a cabo (planta × quadro), quadro × resumo
 de aço e cabos × resumo de protensão de todas as pranchas enviadas. Elas também saem no CSV.
+
+Cada apontamento pode ser marcado como erro confirmado, alarme falso ou corrigido, com uma observação
+(guardada no navegador). O botão **Relatório PDF** monta, no próprio navegador, um PDF com o resumo por
+prancha, as tabelas de quantitativos, a comparação entre pranchas e cada divergência ou ausência de
+informação com um recorte da prancha marcado e o estado da revisão. Os marcados como alarme falso
+aparecem numa lista à parte.
 
 ## O que é conferido
 

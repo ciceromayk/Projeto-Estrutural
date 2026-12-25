@@ -45,17 +45,32 @@ def tipo_da_prancha(nome, folha=None):
     """Pelo nome do arquivo; se ele não disser ('PIL', '28P'), pelo campo de conteúdo do carimbo."""
     n = nome.upper()
     tipo = next((t for marca, t in TIPOS if marca in n), None)
-    if tipo or folha is None:
+    if folha is None:
         return tipo
-    return _tipo_pelo_carimbo(folha)
+    if tipo == "protensão":
+        # fretagem das ancoragens fica na série de protensão (PRT), mas é prancha de armadura
+        conteudo = conteudo_do_carimbo(folha)
+        if "FRETAG" in conteudo and not re.search(POR_TIPO["protensão"][0][1], folha.tudo):
+            return "armação"
+    return tipo or _tipo_pelo_carimbo(folha)
+
+
+def conteudo_do_carimbo(folha):
+    """Texto abaixo do rótulo CONTEÚDO/ASSUNTO do carimbo, em chave."""
+    if getattr(folha, "_conteudo", None) is not None:
+        return folha._conteudo
+    rotulos = [p for p in folha.frases if p.x0 > folha.largura * 0.75
+               and re.fullmatch(r"C0NTE.D0|ASSUNT0:*", chave(p.texto))]
+    textos = []
+    for r in rotulos:
+        abaixo = [p for p in folha.frases if 0 < p.y0 - r.y1 < 45 and r.x0 - 10 < p.x0 < r.x0 + 0.2 * folha.largura]
+        textos.append(chave(" ".join(p.texto for p in sorted(abaixo, key=lambda p: (p.y0, p.x0)))))
+    folha._conteudo = " ".join(textos)
+    return folha._conteudo
 
 
 def _tipo_pelo_carimbo(folha):
-    rotulos = [p for p in folha.frases if p.x0 > folha.largura * 0.75
-               and re.fullmatch(r"C0NTE.D0|ASSUNT0", chave(p.texto))]
-    for r in rotulos:
-        abaixo = [p for p in folha.frases if 0 < p.y0 - r.y1 < 45 and r.x0 - 10 < p.x0 < r.x0 + 0.2 * folha.largura]
-        texto = chave(" ".join(p.texto for p in sorted(abaixo, key=lambda p: (p.y0, p.x0))))
+    for texto in [conteudo_do_carimbo(folha)]:
         if "PR0TENS" in texto:
             return "protensão"
         if "F0RMA" in texto:
@@ -153,6 +168,10 @@ def so_detalhes(folha):
             and not any(re.fullmatch(r"C\d+", f.texto.strip()) for f in folha.frases))
 
 
+def tem_telas(folha):
+    return bool(re.search(r"RELA.A0DASTELAS|RESUM0DASTELAS", folha.tudo))
+
+
 def conferir(folha):
     saida = []
     tipo = tipo_da_prancha(folha.nome, folha)
@@ -163,6 +182,10 @@ def conferir(folha):
     presentes = []
     if so_detalhes(folha):   # prancha de detalhes típicos não tem cabos para quantificar
         exigidos = [(i, p) for i, p in exigidos if i not in ("Quadro de cabos", "Resumo de protensão")]
+    if tem_telas(folha):   # tela soldada tem relação e resumo próprios, sem quadro de barras
+        exigidos = [(i, p) for i, p in exigidos if i not in ("Quadro de aço", "Resumo de aço")]
+        saida.append(Achado(G, NAO_VERIFICAVEL, "Relação de telas soldadas",
+                            "o app não confere telas soldadas com o desenho: conferir à mão"))
     for item, padrao in exigidos:
         # "OBRA" sozinho é rótulo de carimbo; dentro de frase não conta
         if item.startswith("Registro profissional"):   # palavra inteira: "RECREATIVA" não é CREA

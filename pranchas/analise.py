@@ -36,7 +36,8 @@ def analisar_folha(folha):
         achados += aco.conferir_quadro(quadro)
         achados += aco.conferir_resumo(quadro, quantitativos)
         achados += aco.conferir_desenho(folha, quadro, quantitativos)
-    elif documentos.tipo_da_prancha(folha.nome, folha) in ("armação", "protensão") and not documentos.so_detalhes(folha):
+    elif (documentos.tipo_da_prancha(folha.nome, folha) in ("armação", "protensão")
+          and not documentos.so_detalhes(folha) and not documentos.tem_telas(folha)):
         achados.append(Achado("Quadro de aço", NAO_VERIFICAVEL, "Quadro de aço não localizado"))
     achados += protensao.conferir(folha, quantitativos)
     achados += concreto.conferir(folha)

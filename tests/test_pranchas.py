@@ -1,5 +1,6 @@
 """Testes com dados fictícios: nenhuma prancha de cliente entra no repositório."""
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -218,6 +219,59 @@ class TestOutroEscritorio(unittest.TestCase):
         f = Folha("301-EXEMPLO-EST-EXE-PIL-R01.PDF", 2551, 1701, ps)
         self.assertEqual(documentos.tipo_da_prancha(f.nome, f), "armação")
         self.assertNotIn("Escala", [a.item for a in documentos.conferir(f) if a.situacao == "ausente"])
+
+
+class TestFretagemETelas(unittest.TestCase):
+    """Formatos vistos em pranchas de fretagem e de telas soldadas (dados fictícios)."""
+
+    def test_repeticoes_do_titulo_do_desenho(self):
+        # '(X3)' no quadro com o número não lido: vale 'REPETIÇÕES:(3x)' do título do detalhe
+        f = montar([("FRETAGEM 02 - ERTICAIS (X", [(1, 12.5, 12, 122, 1464), (2, 10, 30, 78, 2340)])],
+                   [("FRETAGEM 02", 100, 100, 11), ("ESCALA 1:12.5 - REPETIÇÕES:(3x)", 100, 113, 5),
+                    ("2x2 N1 Ø 12.5 C=122", 120, 200, 5), ("10 N2 Ø 10 C/7 C=78", 400, 200, 5)])
+        q = aco.ler_quadro(f)
+        self.assertTrue(q.grupos[0].mult_ilegivel)
+        self.assertEqual(q.grupos[0].nome, "FRETAGEM 02 - ERTICAIS")
+        achados = conferir(f)
+        self.assertEqual(divergencias(achados), [])
+        self.assertTrue(any(a.item.startswith("2 posições conferem") for a in achados))
+
+    def test_repeticoes_ilegiveis_sem_titulo_no_desenho(self):
+        f = montar([("FRETAGEM 02 - ERTICAIS (X", [(2, 10, 30, 78, 2340)])],
+                   [("FRETAGEM 02", 100, 100, 11), ("10 N2 Ø 10 C/7 C=78", 400, 200, 5)])
+        achados = conferir(f)
+        self.assertEqual(divergencias(achados), [])
+        self.assertTrue(any("repetições não lido" in a.item for a in achados))
+
+    def test_titulo_de_fileira_mais_baixa_encerra_o_detalhe(self):
+        # chamada sob os cortes da V2 (fileira de baixo), à direita do título V1 (fileira de cima)
+        f = montar([("V1", [(1, 10, 2, 300, 600)]), ("V2", [(1, 8, 26, 244, 6344)])],
+                   [("V1", 1500, 100, 11), ("2 N1 Ø 10 C=300", 1520, 150, 5),
+                    ("V2", 100, 500, 11), ("26 N1 Ø 8 C=244", 1550, 880, 5)])
+        self.assertEqual(divergencias(conferir(f)), [])
+
+    def test_bitola_sem_ponto_no_quadro(self):
+        f = montar([("C1", [(1, 63, 10, 89, 890)])], [("C1", 100, 100, 11), ("10 N1 Ø 6.3 C=89", 100, 200, 5)],
+                   resumo=[(6.3, 9, 2)])
+        self.assertEqual(aco.ler_quadro(f).grupos[0].linhas[0].bitola, 6.3)
+        self.assertEqual(divergencias(conferir(f)), [])
+
+    def test_rotulos_de_cabo_colados(self):
+        self.assertEqual([m.group(1, 2) for m in re.finditer(protensao.ROTULO_EM_PLANTA, "5XC65XC7")],
+                         [("5", "6"), ("5", "7")])
+        self.assertEqual([m.group(2) for m in re.finditer(protensao.ROTULO_EM_PLANTA, "2XC12(2X3)")], ["12"])
+
+    def test_fretagem_na_serie_de_protensao_e_armacao(self):
+        ps = [palavra("ASSUNTO:", 2050, 1430, 6), palavra("FRETAGENS ARM. PROTENSÃO VERTICAL", 2060, 1450, 8)]
+        f = Folha("505-EXEMPLO-EST-EXE-PRT-GARAG-R01.PDF", 2551, 1701, ps)
+        self.assertEqual(documentos.tipo_da_prancha(f.nome, f), "armação")
+
+    def test_telas_soldadas_nao_exigem_quadro_de_barras(self):
+        ps = [palavra("RELAÇÃO DAS TELAS", 2050, 100, 8), palavra("RESUMO DAS TELAS", 2050, 600, 8)]
+        f = Folha("606-EXEMPLO-EST-EXE-LAJ-R01.PDF", 2551, 1701, ps)
+        ausentes = [a.item for a in documentos.conferir(f) if a.situacao == "ausente"]
+        self.assertNotIn("Quadro de aço", ausentes)
+        self.assertNotIn("Resumo de aço", ausentes)
 
 
 class TestCad(unittest.TestCase):

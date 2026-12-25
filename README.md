@@ -86,11 +86,16 @@ de registro profissional e outros problemas de carimbo contam como **ausência d
 - Em prancha lida só pelos traços, a quantidade que fica abaixo do quadro sai como "não verificável"
   quando há uma chamada da mesma posição lida só em parte (o "x" miúdo de "2x17", por exemplo).
 - Linhas de comprimento variável ("-VAR-") entram só na soma do resumo.
+- Repetições de detalhe: vale o multiplicador do quadro ("(X3)"), que pode somar pavimentos. Se ele não
+  existir ou o número não for lido, vale o "REPETIÇÕES:(3x)" do título do detalhe; sem nenhum dos dois, o
+  grupo sai como "não verificável".
+- Relação de telas soldadas não é conferida com o desenho: a prancha recebe um aviso para conferência à mão.
 - Volume de concreto e área de fôrmas não são conferidos: as pranchas usadas como referência não
   trazem esse quadro.
 - O tipo da prancha vem do nome do arquivo (`FORMA`, `FOR_`, `ARM`, `VIG`, `LAJ`, `ESC_`, `PRT`, `PRO_`)
-  ou, se o nome não disser, do campo de conteúdo do carimbo.
-- Ajustado com 23 pranchas de três escritórios. Outros padrões de carimbo ou de quadro
+  ou, se o nome não disser, do campo de conteúdo do carimbo. Prancha `PRT` de fretagem, sem quadro de
+  cabos, é tratada como armação.
+- Ajustado com 39 pranchas de quatro conjuntos de três escritórios. Outros padrões de carimbo ou de quadro
   podem exigir ajustes.
 
 ## Testes

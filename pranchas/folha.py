@@ -14,7 +14,10 @@ def chave(texto):
 
 def unir(palavras, vao=2.2):
     """Junta palavras vizinhas da mesma linha em frases."""
-    saida = []
+    # a linha inclinada já vem montada; a altura da sua caixa não serve de medida para juntar vizinhos
+    saida = [Palavra(p.texto, p.x0, p.y0, p.x1, p.y1, p.vertical, p.do_arquivo, True)
+             for p in palavras if p.inclinada]
+    palavras = [p for p in palavras if not p.inclinada]
     for vertical in (False, True):
         itens = [p for p in palavras if p.vertical == vertical or p.texto == "Ø"]
         if vertical:   # no referencial do texto: avanço = -y, linha = x

@@ -26,6 +26,7 @@ class Palavra:
     y1: float
     vertical: bool = False
     do_arquivo: bool = False   # veio da camada de texto (PDF ou CAD), não do reconhecimento dos traços
+    inclinada: bool = False    # texto em diagonal: a caixa cobre a diagonal toda, não a altura da letra
 
     @property
     def h(self):
@@ -302,7 +303,7 @@ def _linhas_inclinadas(chars):
 
 def _palavra_inclinada(texto, cs):
     return Palavra(texto, min(c["x0"] for c in cs), min(c["top"] for c in cs),
-                   max(c["x1"] for c in cs), max(c["bottom"] for c in cs), do_arquivo=True)
+                   max(c["x1"] for c in cs), max(c["bottom"] for c in cs), do_arquivo=True, inclinada=True)
 
 
 def _texto_do_arquivo(pagina):

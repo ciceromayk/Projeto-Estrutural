@@ -7,6 +7,8 @@ from .folha import chave
 G = "Protensão"
 # '"' repete as cordoalhas da linha de cima
 CABO = re.compile(r"""^C(\d+)\s+(?:([1-4])\s*Ø?\s*12\.7|(["”“″'’]+(?:\s*["”“″'’]+)*))\s+(\d+)\s+(\d+\.\d)\s+(\d+\.\d)\s+(\d+)\s+(\d+)""")
+# '5xC6 (2x3)'; rótulos vizinhos colados ('5xC6 5xC7' vira '5XC65XC7'): o número do cabo para antes da quantidade seguinte
+ROTULO_EM_PLANTA = re.compile(r"(\d+)XC(\d+?)(?=\d+XC|(?!\d))(?:\((\d+)X([23]))?")
 RESUMO = re.compile(r"^([1-4])\s*Ø\s*12\.7\s+(\d+(?:\.\d)?)\s+(\d\.\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)")
 
 
@@ -84,7 +86,7 @@ def conferir(folha, dados=None):
 
     planta = {}
     for f in folha.frases:
-        for m in re.finditer(r"(\d+)XC(\d+)(?:\((\d+)X([23]))?", chave(f.texto)):
+        for m in re.finditer(ROTULO_EM_PLANTA, chave(f.texto)):
             planta.setdefault(int(m.group(2)), []).append((int(m.group(1)), m.group(4), f))
     if not planta:   # cabos identificados um a um, só com o nome
         # o rótulo do cabo é bem maior que as notas ('CABOS C21') e pode encostar numa cota ou nota

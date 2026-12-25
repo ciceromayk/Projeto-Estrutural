@@ -139,6 +139,80 @@ class TestNorcalc(unittest.TestCase):
         self.assertEqual([p.texto for p in texto.combinar(do_arquivo, ruido)], ["N14", "1"])
 
 
+def montar(grupos, desenho, nome="301-EXEMPLO-PIL-R00.PDF", resumo=(), do_arquivo=True):
+    """grupos: [(nome, [(pos, bitola, quant, unit, total)])]; desenho: [(texto, x, y, h)]."""
+    ps = [palavra(t, x, y, h) for t, x, y, h in desenho]
+    colunas = {"AÇO": 2000, "POS": 2050, "BIT": 2100, "QUANT": 2160, "UNIT": 2210, "TOTAL": 2270}
+    ps += [palavra(t, x, 40) for t, x in colunas.items()]
+    y = 60
+    for nome_grupo, linhas in grupos:
+        ps.append(palavra(nome_grupo, 2000, y))
+        y += 12
+        for linha in linhas:
+            for t, x in zip(("50A",) + tuple(map(str, linha)), (2000, 2062, 2100, 2174, 2215, 2275)):
+                ps.append(palavra(t, x, y))
+            y += 10
+    if resumo:
+        ps.append(palavra("RESUMO AÇO", 2060, y + 20))
+        for k, (bitola, metros, kg) in enumerate(resumo):
+            for t, x in zip(("50A", str(bitola), str(metros), str(kg)), (2000, 2100, 2180, 2275)):
+                ps.append(palavra(t, x, y + 40 + 10 * k))
+    for p in ps:
+        p.do_arquivo = do_arquivo
+    return Folha(nome, 2384, 1684, ps)
+
+
+class TestOutroEscritorio(unittest.TestCase):
+    """Formatos vistos em pranchas de outro escritório (dados fictícios)."""
+
+    def test_linha_de_comprimento_variavel_entra_no_resumo(self):
+        f = montar([("L1", [(1, 10, 20, 350, 7000), (2, 10, 18, "-VAR-", 10656)])],
+                   [("20 N1 Ø 10 C=350", 100, 200, 6), ("18 N2 Ø 10 C=VAR", 100, 260, 6)],
+                   resumo=[(10, 177, 109)])
+        achados = conferir(f)
+        self.assertEqual(divergencias(achados), [])
+        self.assertTrue(any(a.item == "CA-50A Ø10" and a.situacao == "conforme" for a in achados))
+
+    def test_chamada_por_nervura(self):
+        f = montar([("L1", [(44, 12.5, 25, 530, 13250)])],
+                   [("16X1 N44 Ø 12.5 C/NERV C=530", 100, 200, 6), ("9X1 N44 Ø 12.5 C/NERV C=530", 100, 260, 6)])
+        self.assertEqual([(c.pos, c.quant, c.comp) for c in aco.chamadas(f, aco.ler_quadro(f))],
+                         [(44, 16, 530), (44, 9, 530)])
+
+    def test_titulo_centrado_no_painel(self):
+        # o detalhe da P3 começa à esquerda do título 'P3', mais perto do painel da P2
+        f = montar([("P2", [(1, 16, 30, 674, 20220)]), ("P3", [(1, 8, 60, 484, 29040)])],
+                   [("P2", 600, 100, 11), ("P3", 1300, 100, 11),
+                    ("30 N1 Ø 16 C=674", 500, 300, 6), ("60 N1 Ø 8 C=484", 1080, 300, 6)])
+        self.assertEqual(divergencias(conferir(f)), [])
+
+    def test_nome_de_laje_nao_e_detalhe(self):
+        f = montar([("ARM. PUNÇÃO P7", [(1, 10, 16, 138, 2208)]),
+                    ("PAVIMENTO", [(2, 8, 12, 625, 7500), (3, 10, 67, 314, 21038)])],
+                   [("ARM. PUNÇÃO - P7", 100, 1200, 11), ("16 N1 Ø 10 C=138", 120, 1300, 5),
+                    ("L4", 400, 300, 8), ("h=12", 400, 310, 5),
+                    ("12 N2 Ø 8 C=625", 420, 400, 5), ("67 N3 Ø 10 C=314", 600, 450, 5)])
+        achados = conferir(f)
+        self.assertEqual(divergencias(achados), [])
+        self.assertTrue(any(a.item.startswith("3 posições conferem") for a in achados))
+
+    def test_chamada_lida_em_parte_nos_tracos(self):
+        desenho = [("P2", 100, 50, 11), ("2X36 N2 Ø 5 C=349", 100, 200, 6), ("2 17 N2 Ø 5", 100, 225, 6)]
+        grupos = [("P2", [(2, 5, 106, 349, 36994)])]
+        achados = conferir(montar(grupos, desenho, do_arquivo=False))
+        self.assertEqual(divergencias(achados), [])
+        self.assertTrue(any(a.item == "P2 N2" and a.situacao == "não verificável" for a in achados))
+        # com camada de texto, a leitura é exata: falta de barras é divergência
+        self.assertEqual([a.item for a in divergencias(conferir(montar(grupos, desenho)))], ["P2 N2"])
+
+    def test_tipo_pelo_conteudo_do_carimbo(self):
+        ps = [palavra("CONTEUDO", 2050, 1430, 6), palavra("ARMADURAS DOS PILARES", 2060, 1450, 8),
+              palavra("ESCALA", 2300, 1640, 6), palavra("INDICADA", 2300, 1650, 6)]
+        f = Folha("301-EXEMPLO-EST-EXE-PIL-R01.PDF", 2551, 1701, ps)
+        self.assertEqual(documentos.tipo_da_prancha(f.nome, f), "armação")
+        self.assertNotIn("Escala", [a.item for a in documentos.conferir(f) if a.situacao == "ausente"])
+
+
 class TestCad(unittest.TestCase):
     def test_dxf_vira_palavras_na_posicao_da_folha(self):
         import tempfile

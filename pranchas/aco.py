@@ -18,7 +18,7 @@ class Linha:
     tipo: str
     bitola: float
     quant: int
-    unit: int
+    unit: int        # None: comprimento variável ('-VAR-'), só o total é dado
     total: int
     caixa: tuple
 
@@ -95,6 +95,10 @@ def ler_quadro(folha):
                                     caixa=caixa(*[p for l in titulo for p in l])))
                 titulo = []
             v = [_num(c) for c in cel[1:]]
+            variavel = "VAR" in cel[4] and None not in (v[0], v[1], v[2], v[4])
+            if grupos and variavel:
+                grupos[-1].linhas.append(Linha(int(v[0]), cel[0], v[1], int(v[2]), None, int(v[4]), caixa(*linha)))
+                continue
             if not grupos or any(x is None for x in v):
                 ilegiveis.append((" ".join(cel), caixa(*linha)))
                 continue
@@ -133,7 +137,7 @@ def conferir_quadro(q):
     linhas = [(g, l) for g in q.grupos for l in g.linhas]
     erros = 0
     for g, l in linhas:
-        if l.quant * l.unit != l.total:
+        if l.unit is not None and l.quant * l.unit != l.total:
             erros += 1
             saida.append(Achado("Quadro de aço", DIVERGENTE, f"{g.nome} N{l.pos}: quantidade × unitário ≠ total",
                                 f"{l.quant} × {l.unit} = {l.quant * l.unit} cm; quadro informa {l.total} cm", l.caixa))
@@ -146,7 +150,10 @@ def conferir_quadro(q):
             saida.append(Achado("Quadro de aço", DIVERGENTE, "Título de grupo repetido no quadro",
                                 f"“{g.nome}” aparece mais de uma vez", g.caixa))
     if linhas and not erros:
-        saida.append(Achado("Quadro de aço", CONFORME, f"Multiplicações das {len(linhas)} linhas do quadro"))
+        variaveis = sum(l.unit is None for _, l in linhas)
+        saida.append(Achado("Quadro de aço", CONFORME, f"Multiplicações das {len(linhas) - variaveis} linhas do quadro",
+                            f"{variaveis} linha(s) de comprimento variável (-VAR-): só o total entra na soma"
+                            if variaveis else ""))
     return saida
 
 
@@ -196,10 +203,10 @@ def conferir_resumo(q, dados=None):
 
 # ---------------------------------------------------------------- desenho
 
-CHAMADA = re.compile(r"(?<![\dX])(?:(\d+)X)?(\d+)N(\d+)[Ø0]?(5|63|8|10|125|16|20|25|32)(?:C/\d+)?(?:C=(\d+))?(?![\d=])")
+CHAMADA = re.compile(r"(?<![\dX])(?:(\d+)X)?(\d+)N(\d+)[Ø0]?(5|63|8|10|125|16|20|25|32)(?:C/(?:\d+|NERV))?(?:C=(\d+|VAR))?(?![\d=])")
 # outro padrão de escritório: posição antes da quantidade, 'N3 2x26 Ø 8 C=219'
 CHAMADA_POS = re.compile(r"(?<![A-Z\d])N(\d+)\s+(?:(\d+)\s*[xX]\s*)?(\d+)\s*Ø\s*(\d+(?:\.\d)?)"
-                         r"(?:\s+C/\s*\d+)?(?:\s+C=\s*(\d+))?")
+                         r"(?:\s+C/\s*(?:\d+|NERV))?(?:\s+C=\s*(\d+|VAR))?")
 
 
 @dataclass
@@ -217,6 +224,10 @@ def _no_desenho(p, q):
     return p.x0 < q.x0 or (p.y0 > q.base + 30 and p.x0 < q.carimbo)
 
 
+def _comp(t):
+    return None if t == "VAR" else int(t)
+
+
 def _bitola(t):
     return {"63": 6.3, "125": 12.5}.get(t) or float(t)
 
@@ -224,8 +235,8 @@ def _bitola(t):
 def chamadas(folha, q):
     """Chamadas de armadura com comprimento: '2x17 N4 ø6.3 C=37'."""
     fora = [f for f in folha.frases if _no_desenho(f, q)]
-    comprimentos = [(f, re.match(r"^(?:C/\d+)?C=(\d+)", _k(f))) for f in fora]
-    comprimentos = [(f, int(m.group(1))) for f, m in comprimentos if m]
+    comprimentos = [(f, re.match(r"^(?:C/(?:\d+|NERV))?C=(\d+|VAR)", _k(f))) for f in fora]
+    comprimentos = [(f, m.group(1)) for f, m in comprimentos if m]
     saida = []
     for f in fora:
         for m in CHAMADA_POS.finditer(f.texto):
@@ -234,7 +245,7 @@ def chamadas(folha, q):
                 comp = _comprimento_abaixo(f, fora)
             if comp:
                 saida.append(Chamada(int(m.group(1)), int(m.group(2) or 1) * int(m.group(3)),
-                                     float(m.group(4)), int(comp), f))
+                                     float(m.group(4)), _comp(comp), f))
     if saida:
         return saida
     for f in fora:
@@ -247,7 +258,7 @@ def chamadas(folha, q):
                 comp = min(perto)[1] if perto else None
             if comp:
                 saida.append(Chamada(int(m.group(3)), int(m.group(1) or 1) * int(m.group(2)),
-                                     _bitola(m.group(4)), int(comp), f,
+                                     _bitola(m.group(4)), _comp(comp), f,
                                      bool(re.search(r"C=(\s+\d|\d+\s\d)", f.texto))))
     return saida
 
@@ -259,7 +270,7 @@ def _comprimento_abaixo(f, frases):
     for g in frases:
         if g is f or g.vertical != f.vertical:
             continue
-        m = re.search(r"(?:^|\s)(?:C/\s*\d+\s+)?C=\s*(\d+)$", g.texto.strip())
+        m = re.search(r"(?:^|\s)(?:C/\s*(?:\d+|NERV)\s+)?C=\s*(\d+|VAR)$", g.texto.strip())
         if not m:
             continue
         if f.vertical:   # avanço do texto = y para cima; linha seguinte = x maior
@@ -281,7 +292,8 @@ def _k(f):
 
 
 def _sem_prefixo(k):
-    return re.sub(r"^ARMPUNC[A0]*", "", k.replace("-", ""))
+    # o 'A' de 'ARM. PUNÇÃO' às vezes não é reconhecido nos traços: 'RM PUNÇO'
+    return re.sub(r"^(?:A?RM)?PUNC[A0]*", "", k.replace("-", ""))
 
 
 ELEMENTO = re.compile(r"^(?:[PVLBS][1-9]|DETE|DETF|FRETAGEM\d|P0SICI0NAMENT0)")
@@ -359,7 +371,10 @@ def _distribuir(folha, q):
     if len(q.grupos) == 1:
         # planta inteira de laje ou escada: o título fica embaixo do desenho e L1, L2 são nomes de laje
         nome = chave(q.grupos[0].nome)
-        if len(nome) > 12 and any(nome in chave(f.texto) for f in folha.frases if _no_desenho(f, q)):
+        g = q.grupos[0]
+        # o nome pode vir ilegível (minúsculas plotadas em traços): basta o desenho trazer a maior parte das posições
+        if ((len(nome) > 12 and any(nome in chave(f.texto) for f in folha.frases if _no_desenho(f, q)))
+                or (len(g.linhas) >= 8 and _acertos(g, ch) >= 0.75 * len(g.linhas))):
             return ch, {0: list(ch)}, []
     alturas = sorted(c.frase.h if not c.frase.vertical else c.frase.x1 - c.frase.x0 for c in ch)
     titulos, grupos = _titulos(folha, q, 1.4 * alturas[len(alturas) // 2])
@@ -390,13 +405,52 @@ def _distribuir(folha, q):
             livres.remove(melhor)
             avisos.append(Achado("Quadro de aço", DIVERGENTE, f"Título errado no quadro: “{g.nome}”",
                                  f"os dados desse grupo correspondem ao detalhe “{titulos[melhor].texto.lstrip('-| ')}”", g.caixa))
+    por_grupo = {i: list(por_titulo.get(j, [])) for i, j in dono.items()}
+    _realocar(q, por_grupo)
+    sobrou = _pelo_conteudo(q, ch, por_grupo)
     for j in livres:
+        # nome de laje ('L4' com 'h=12' embaixo) ou título cujas chamadas acharam dono pelo conteúdo
+        if _nome_de_laje(folha, titulos[j]) or not any(c in sobrou for c in por_titulo[j]):
+            continue
         avisos.append(Achado("Desenho × quadro", DIVERGENTE, "Detalhe do desenho sem grupo no quadro de aço",
                              f"“{titulos[j].texto.lstrip('-| ')}” tem chamadas de armadura e não aparece no quadro",
                              caixa(titulos[j])))
-    por_grupo = {i: list(por_titulo.get(j, [])) for i, j in dono.items()}
-    _realocar(q, por_grupo)
     return ch, por_grupo, avisos
+
+
+def _nome_de_laje(folha, t):
+    if not re.fullmatch(r"L\d+[A-Z]?", chave(t.texto)):
+        return False
+    return any(re.match(r"H=\d", chave(p.texto)) and 0 <= p.y0 - t.y1 < 1.5 * t.h and abs(p.x0 - t.x0) < 2 * t.h
+               for p in folha.palavras)
+
+
+def _pelo_conteudo(q, ch, por_grupo):
+    """Chamadas sem dono, ou que não casam com nada do seu grupo, vão para o único grupo que tem
+    a mesma posição, bitola e comprimento — títulos centrados no painel ou lidos com falha.
+    Devolve as chamadas que continuaram sem dono."""
+    com_titulo = set(por_grupo)
+    linhas = {i: {(l.pos, l.bitola, l.unit) for l in g.linhas} for i, g in enumerate(q.grupos)}
+    dono = {id(c): i for i, lista in por_grupo.items() for c in lista}
+    sobrou = []
+    for c in ch:
+        k = (c.pos, c.bitola, c.comp)
+        atual = dono.get(id(c))
+        if atual is not None and k in linhas[atual]:
+            continue
+        destinos = [i for i in linhas if k in linhas[i] and i != atual]
+        if len(destinos) != 1:
+            if atual is None:
+                sobrou.append(c)
+            continue
+        if atual is not None:
+            por_grupo[atual].remove(c)
+        por_grupo.setdefault(destinos[0], []).append(c)
+    # grupo sem título só conta como localizado se o desenho trouxer a maior parte das posições
+    for i in [i for i in por_grupo if i not in com_titulo]:
+        if _acertos(q.grupos[i], por_grupo[i]) < 0.5 * len(q.grupos[i].linhas):
+            sobrou += por_grupo.pop(i)
+    return sobrou
 
 
 def _citada(folha, pos, chamadas_do_grupo):
@@ -407,6 +461,19 @@ def _citada(folha, pos, chamadas_do_grupo):
     r = re.compile(rf"(?<![A-Z\d])N\s*{pos}(?!\d)")
     return any(x0 <= p.cx <= x1 and y0 <= p.cy <= y1 and r.search(p.texto.upper())
                for p in folha.palavras + folha.frases)
+
+
+def _pedaco_nao_lido(folha, pos, chamadas_do_grupo, todas):
+    """Texto com 'N<pos>' na região do detalhe que não virou chamada completa."""
+    fr = [c.frase for c in chamadas_do_grupo]
+    x0, y0 = min(f.x0 for f in fr) - 40, min(f.y0 for f in fr) - 40
+    x1, y1 = max(f.x1 for f in fr) + 40, max(f.y1 for f in fr) + 40
+    usadas = {id(c.frase) for c in todas}
+    r = re.compile(rf"(?<![A-Z\d])N\s*{pos}(?!\d)")
+    for p in folha.frases:
+        if id(p) not in usadas and x0 <= p.cx <= x1 and y0 <= p.cy <= y1 and r.search(p.texto.upper()):
+            return p
+    return None
 
 
 def _realocar(q, por_grupo):
@@ -430,7 +497,7 @@ def conferir_desenho(folha, q, dados=None):
     """Confronta cada posição do quadro com as chamadas do detalhe correspondente."""
     if not chamadas(folha, q):
         return [Achado("Desenho × quadro", NAO_VERIFICAVEL, "Nenhuma chamada de armadura lida no desenho")]
-    _, por_grupo, saida = _distribuir(folha, q)
+    ch_todas, por_grupo, saida = _distribuir(folha, q)
     certos = 0
     for i, g in enumerate(q.grupos):
         if i not in por_grupo:
@@ -446,7 +513,7 @@ def conferir_desenho(folha, q, dados=None):
             if not cs:
                 if folha.com_texto and por_grupo[i] and not _citada(folha, l.pos, por_grupo[i]):
                     saida.append(Achado("Desenho × quadro", DIVERGENTE, f"{item} está no quadro e falta no desenho",
-                                        f"{l.quant} Ø{l.bitola:g} C={l.unit} no quadro; N{l.pos} não aparece no detalhe",
+                                        f"{l.quant} Ø{l.bitola:g} C={'VAR' if l.unit is None else l.unit} no quadro; N{l.pos} não aparece no detalhe",
                                         l.caixa))
                 else:
                     saida.append(Achado("Desenho × quadro", NAO_VERIFICAVEL, item,
@@ -461,15 +528,26 @@ def conferir_desenho(folha, q, dados=None):
             bit = sorted({c.bitola for c in cs})
             if bit != [l.bitola]:
                 erro.append(f"bitola no desenho {'/'.join(f'{b:g}' for b in bit)}, no quadro {l.bitola:g}")
-            comp = sorted({c.comp for c in cs})
-            media = sum(c.comp * c.quant for c in cs) / sum(c.quant for c in cs)
-            if comp != [l.unit] and abs(media - l.unit) > 1:
-                erro.append(f"comprimento no desenho {'/'.join(map(str, comp))} cm, no quadro {l.unit} cm")
+            comp = sorted({c.comp for c in cs}, key=lambda v: -1 if v is None else v)
+            texto_comp = "/".join("VAR" if v is None else str(v) for v in comp)
+            if l.unit is None or None in comp:
+                if comp != [l.unit]:
+                    erro.append(f"comprimento no desenho {texto_comp}, no quadro {'VAR' if l.unit is None else l.unit}")
+            elif comp != [l.unit] and abs(sum(c.comp * c.quant for c in cs) / sum(c.quant for c in cs) - l.unit) > 1:
+                erro.append(f"comprimento no desenho {texto_comp} cm, no quadro {l.unit} cm")
             qd = sum(c.quant for c in cs)
             if qd * g.mult != l.quant:
                 vezes = f" × {g.mult} repetições = {qd * g.mult}" if g.mult > 1 else ""
                 erro.append(f"quantidade no desenho {qd}{vezes}, no quadro {l.quant}")
-            if erro:
+            pedaco = None
+            if erro and len(erro) == 1 and qd * g.mult < l.quant and not folha.com_texto:
+                pedaco = _pedaco_nao_lido(folha, l.pos, por_grupo[i], ch_todas)
+            if pedaco:
+                # leitura dos traços: a chamada que falta está ali, só não foi lida inteira
+                saida.append(Achado("Desenho × quadro", NAO_VERIFICAVEL, item,
+                                    f"{erro[0]}; há chamada de N{l.pos} lida só em parte: “{pedaco.texto}”",
+                                    caixa(pedaco)))
+            elif erro:
                 saida.append(Achado("Desenho × quadro", DIVERGENTE, item, "; ".join(erro),
                                     caixa(*[c.frase for c in cs])))
             else:

@@ -97,6 +97,9 @@ class TestLeitor(unittest.TestCase):
         linha = {"g": [(simbolo(100.0), "C"), (simbolo(105.2), "O"), (simbolo(110.4), "M"),
                        (simbolo(120.8), "D"), (simbolo(126.0), "A")], "h": 3.3}
         self.assertEqual(texto._montar(linha)[0], "COM DA")
+        # duas letras soltas: o único intervalo não vira passo
+        par = {"g": [(simbolo(100.0), "A"), (simbolo(105.2), "B")], "h": 3.3}
+        self.assertEqual(texto._montar(par)[0], "A B")
 
 
 class TestAco(unittest.TestCase):

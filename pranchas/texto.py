@@ -187,8 +187,10 @@ def _montar(ln):
     # fonte de largura fixa: mede o espaço entre centros, não entre bordas. Numa palavra só de
     # minúsculas a altura é menor que o passo entre letras: a referência é o maior dos dois
     # o menor passo é a largura de uma letra; maior que 1,6 altura, só há espaços entre elas
+    # com um só intervalo não se sabe se é passo ou espaço: exige ao menos dois
     centros = [(s.x0 + s.x1) / 2 for s, r in g if r.isalnum()]
-    passo = min((b - a for a, b in zip(centros, centros[1:])), default=0)
+    passos = [b - a for a, b in zip(centros, centros[1:])]
+    passo = min(passos) if len(passos) >= 2 else 0
     ref = passo if ln["h"] < passo <= 1.6 * ln["h"] else ln["h"]
     texto, ant = "", None
     for s, r in g:

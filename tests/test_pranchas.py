@@ -133,6 +133,13 @@ class TestNorcalc(unittest.TestCase):
         self.assertEqual(divergencias(achados), [])
         self.assertTrue(any(a.item == "V1 N2" and a.situacao == "não verificável" for a in achados))
 
+    def test_texto_inclinado_nao_cola_no_vizinho(self):
+        # a caixa da diagonal é alta: não pode servir de medida para juntar o texto horizontal ao lado
+        inclinada = Palavra("N3 26 Ø 8", 100, 100, 160, 140, inclinada=True)
+        vizinho = palavra("COTA 12", 165, 131, 5)
+        frases = sorted(f.texto for f in Folha("x.pdf", 2384, 1684, [inclinada, vizinho]).frases)
+        self.assertEqual(frases, ["COTA 12", "N3 26 Ø 8"])
+
     def test_traco_lido_como_letra_nao_gruda_no_texto(self):
         do_arquivo = [palavra("N14", 100, 200)]
         ruido = [palavra("--||R", 140, 180), palavra("1", 300, 300)]

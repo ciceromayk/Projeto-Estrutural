@@ -4,6 +4,8 @@ import re
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 from pranchas import aco, analise, cad, concreto, documentos, protensao
 from pranchas.folha import Folha, chave
 from pranchas import texto
@@ -68,6 +70,33 @@ class TestLeitor(unittest.TestCase):
         pagina.escrever("17 N3 C=183", 100, 100)
         lido = " ".join(p.texto for p in sorted(ler_palavras(pagina), key=lambda p: p.x0))
         self.assertEqual(chave(lido), chave("17 N3 C=183"))
+
+
+    def test_i_minusculo_nao_e_dois_pontos(self):
+        pingo = [(0.3, 0.0, 0.5, 0.0), (0.3, 0.4, 0.5, 0.4)]
+        haste = [(0.4, 1.7, 0.4, 5.0), (0.3, 1.7, 0.5, 1.7)]
+        i = texto.Simbolo(0.3, 0.0, 0.5, 5.0, 0.2, np.array(pingo + haste))
+        self.assertIsNone(texto._composto(i))
+        dois_pontos = texto.Simbolo(0.3, 0.0, 0.5, 5.0, 0.2, np.array(
+            [(0.3, 0.0, 0.5, 0.0), (0.3, 0.6, 0.5, 0.6), (0.3, 4.4, 0.5, 4.4), (0.3, 5.0, 0.5, 5.0)]))
+        self.assertEqual(texto._composto(dois_pontos), ":")
+
+    def test_perna_do_p_minusculo_fica_na_palavra(self):
+        def simbolo(x, y0, y1):
+            return texto.Simbolo(x, y0, x + 2.6, y1, 0.2, np.array([(x, y0, x + 2.6, y1)]))
+        # 'p' desce 1,6 abaixo da base; 'o' e 's' ficam na altura x
+        itens = [(simbolo(100.0, 64.6, 69.5), "P"), (simbolo(105.2, 64.6, 67.9), "O"),
+                 (simbolo(110.4, 64.6, 67.9), "S")]
+        linhas = texto._linhas(itens)
+        self.assertEqual([texto._montar(l)[0] for l in linhas], ["POS"])
+
+    def test_palavra_minuscula_sem_espacos_falsos(self):
+        def simbolo(x):
+            return texto.Simbolo(x, 64.6, x + 2.6, 67.9, 0.2, np.array([(x, 64.6, x + 2.6, 67.9)]))
+        # passo de 5,2 com letra de 3,3 de altura: 'com', não 'c o m'; com espaço de dois passos
+        linha = {"g": [(simbolo(100.0), "C"), (simbolo(105.2), "O"), (simbolo(110.4), "M"),
+                       (simbolo(120.8), "D"), (simbolo(126.0), "A")], "h": 3.3}
+        self.assertEqual(texto._montar(linha)[0], "COM DA")
 
 
 class TestAco(unittest.TestCase):

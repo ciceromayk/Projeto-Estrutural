@@ -1,4 +1,5 @@
 """Reconhece os símbolos e monta as palavras, na horizontal e na vertical."""
+import bisect
 import json
 import math
 import re
@@ -102,27 +103,52 @@ def _composto(s):
         return "="
     if s.w < 1.3 and s.h > 2.5 and s.h < 9 and len(a) >= 4:
         ys = np.sort(np.concatenate([a[:, 1], a[:, 3]]))
-        if np.diff(ys).max() > 0.45 * s.h:
+        k = int(np.diff(ys).argmax())
+        # ':' tem duas partes miúdas; o 'i' minúsculo tem pingo e haste alta
+        if np.diff(ys)[k] > 0.45 * s.h and max(ys[k] - ys[0], ys[-1] - ys[k + 1]) < 0.3 * s.h:
             return ":"
     return None
+
+
+_DESCEM = set("PGQJY")   # minúsculas com perna abaixo da linha (o dicionário as rotula em maiúscula)
+
+
+def _bases(fortes):
+    """Linha de base de cada caractere. A perna de 'p', 'g', 'q', 'j' e 'y' desce abaixo dela:
+    vale a base da letra vizinha que começa na mesma altura e é mais baixa."""
+    base = {id(s): s.y1 for s, _ in fortes}
+    xs = [s.x0 for s, _ in fortes]   # fortes vem ordenado por x0
+    for s, r in fortes:
+        if r not in _DESCEM:
+            continue
+        de, ate = bisect.bisect_left(xs, s.x0 - 1.5 * s.h), bisect.bisect_right(xs, s.x1 + 1.5 * s.h)
+        for t, _ in fortes[de:ate]:
+            if (t is not s and abs(t.y0 - s.y0) <= 0.15 * s.h and t.h < 0.85 * s.h
+                    and s.y0 + 0.5 * s.h < t.y1 < s.y1 - 0.15 * s.h
+                    and max(t.x0 - s.x1, s.x0 - t.x1) <= 1.2 * t.h):
+                base[id(s)] = t.y1
+                break
+    return base
 
 
 def _linhas(itens):
     """Agrupa caracteres de mesma linha de base em palavras."""
     fortes = sorted((g for g in itens if g[1] not in _FRACOS and g[1] not in ".=:"),
                     key=lambda g: g[0].x0)
+    base = _bases(fortes)
     linhas = []
     for s, r in fortes:
+        b = base[id(s)]
         for ln in reversed(linhas):
             h = ln["h"]
-            if (abs(s.y1 - ln["base"]) <= 0.22 * h and 0.55 <= s.h / h <= 1.6
+            if (abs(b - ln["base"]) <= 0.22 * h and 0.55 <= s.h / h <= 1.6
                     and -0.3 * h <= s.x0 - ln["x1"] <= 0.95 * h):
                 ln["g"].append((s, r))
                 ln["x1"] = max(ln["x1"], s.x1)
                 ln["h"] = max(h, s.h)
                 break
         else:
-            linhas.append({"g": [(s, r)], "base": s.y1, "h": max(s.h, 0.1), "x1": s.x1})
+            linhas.append({"g": [(s, r)], "base": b, "h": max(s.h, 0.1), "x1": s.x1})
     # pontuação e traços entram na linha que os contém
     for s, r in (g for g in itens if g[1] in _FRACOS or g[1] in ".=:"):
         melhor, dist = None, None
@@ -158,11 +184,16 @@ def _linhas(itens):
 
 def _montar(ln):
     g = sorted(ln["g"], key=lambda g: g[0].x0)
+    # fonte de largura fixa: mede o espaço entre centros, não entre bordas. Numa palavra só de
+    # minúsculas a altura é menor que o passo entre letras: a referência é o maior dos dois
+    # o menor passo é a largura de uma letra; maior que 1,6 altura, só há espaços entre elas
+    centros = [(s.x0 + s.x1) / 2 for s, r in g if r.isalnum()]
+    passo = min((b - a for a, b in zip(centros, centros[1:])), default=0)
+    ref = passo if ln["h"] < passo <= 1.6 * ln["h"] else ln["h"]
     texto, ant = "", None
     for s, r in g:
-        # fonte de largura fixa: mede o espaço entre centros, não entre bordas
         centro = (s.x0 + s.x1) / 2
-        if ant is not None and centro - ant > 1.5 * ln["h"]:
+        if ant is not None and centro - ant > 1.5 * ref:
             texto += " "
         if r != "~":
             texto += r

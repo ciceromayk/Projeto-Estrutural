@@ -58,7 +58,6 @@ nav button.ativa { border-left-color:var(--tinta); background:var(--bg); font-we
              margin:0 0 -44px 8px; padding-top:8px; }
 #geral { padding:16px; overflow-x:auto; }
 #geral td { white-space:nowrap; }
-#geral td:first-child { white-space:normal; }
 #geral:empty { display:none; }
 #geral h2 { font-size:15px; margin:0 0 10px; }
 #geral table + h2 { margin-top:22px; }
@@ -69,6 +68,13 @@ tbody tr { cursor:pointer; }
 tbody tr:hover { background:#eef1ef; }
 td.alerta { color:var(--divergente); font-weight:700; }
 td.falta { color:var(--ausente); font-weight:700; }
+#geral td:first-child, #geral th:first-child { white-space:nowrap; overflow-wrap:normal; }
+.revisao { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+.revisao button { padding:2px 8px; font-size:12px; }
+.revisao button[aria-pressed=true].confirmado { background:var(--divergente); border-color:var(--divergente); color:#fff; }
+.revisao button[aria-pressed=true].falso { background:var(--nv); border-color:var(--nv); color:#fff; }
+.revisao button[aria-pressed=true].corrigido { background:var(--conforme); border-color:var(--conforme); color:#fff; }
+.revisao input { flex:1 1 160px; font:inherit; font-size:12px; padding:2px 6px; border:1px solid var(--linha); border-radius:6px; }
 @media (max-width:800px) {
   body { height:auto; }
   main { grid-template-columns:1fr; }

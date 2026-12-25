@@ -29,6 +29,21 @@ class Grupo:
     mult: int = 1
     linhas: list = field(default_factory=list)
     caixa: tuple = None
+    ordem: int = 0
+
+    @property
+    def rotulo(self):
+        """Nome para o relatório: o lido, ou a ordem no quadro quando a leitura saiu truncada."""
+        return self.nome if legivel(self.nome) else f"Grupo {self.ordem} do quadro (título ilegível)"
+
+
+def legivel(nome):
+    """Minúsculas desenhadas em traços saem como 'P OS:T: A S C O M P': letras soltas e ':' no meio."""
+    palavras = nome.split()
+    if not palavras:
+        return False
+    soltas = sum(len(w) == 1 and w.isalpha() for w in palavras)
+    return not re.search(r"[A-Z]:[A-Z]", nome) and soltas <= max(1, len(palavras) // 4)
 
 
 @dataclass
@@ -126,6 +141,8 @@ def ler_quadro(folha):
                     resumo[tokens[0], v[0]] = (v[1], v[2], caixa(*linha))
                 else:
                     ilegiveis.append((" ".join(tokens), caixa(*linha)))
+    for k, g in enumerate(grupos, 1):
+        g.ordem = k
     base = max((c[3] for _, _, c in resumo.values()), default=fim)
     return Quadro(x0, base, grupos, resumo, pesos, ilegiveis, folha.largura * 0.83)
 
@@ -139,16 +156,16 @@ def conferir_quadro(q):
     for g, l in linhas:
         if l.unit is not None and l.quant * l.unit != l.total:
             erros += 1
-            saida.append(Achado("Quadro de aço", DIVERGENTE, f"{g.nome} N{l.pos}: quantidade × unitário ≠ total",
+            saida.append(Achado("Quadro de aço", DIVERGENTE, f"{g.rotulo} N{l.pos}: quantidade × unitário ≠ total",
                                 f"{l.quant} × {l.unit} = {l.quant * l.unit} cm; quadro informa {l.total} cm", l.caixa))
         if g.mult > 1 and l.quant % g.mult:
-            saida.append(Achado("Quadro de aço", DIVERGENTE, f"{g.nome} N{l.pos}: quantidade não divide pelas repetições",
+            saida.append(Achado("Quadro de aço", DIVERGENTE, f"{g.rotulo} N{l.pos}: quantidade não divide pelas repetições",
                                 f"{l.quant} barras para {g.mult} repetições", l.caixa))
     nomes = [chave(g.nome) for g in q.grupos]
     for i, g in enumerate(q.grupos):
         if nomes[i] in nomes[:i]:
             saida.append(Achado("Quadro de aço", DIVERGENTE, "Título de grupo repetido no quadro",
-                                f"“{g.nome}” aparece mais de uma vez", g.caixa))
+                                f"“{g.rotulo}” aparece mais de uma vez", g.caixa))
     if linhas and not erros:
         variaveis = sum(l.unit is None for _, l in linhas)
         saida.append(Achado("Quadro de aço", CONFORME, f"Multiplicações das {len(linhas) - variaveis} linhas do quadro",
@@ -403,7 +420,7 @@ def _distribuir(folha, q):
         if melhor is not None and _acertos(g, por_titulo[melhor]) >= 0.75 * len(g.linhas):
             dono[i] = melhor
             livres.remove(melhor)
-            avisos.append(Achado("Quadro de aço", DIVERGENTE, f"Título errado no quadro: “{g.nome}”",
+            avisos.append(Achado("Quadro de aço", DIVERGENTE, f"Título errado no quadro: “{g.rotulo}”",
                                  f"os dados desse grupo correspondem ao detalhe “{titulos[melhor].texto.lstrip('-| ')}”", g.caixa))
     por_grupo = {i: list(por_titulo.get(j, [])) for i, j in dono.items()}
     _realocar(q, por_grupo)
@@ -501,14 +518,14 @@ def conferir_desenho(folha, q, dados=None):
     certos = 0
     for i, g in enumerate(q.grupos):
         if i not in por_grupo:
-            saida.append(Achado("Desenho × quadro", NAO_VERIFICAVEL, f"Sem título no desenho para “{g.nome}”",
+            saida.append(Achado("Desenho × quadro", NAO_VERIFICAVEL, f"Sem título no desenho para “{g.rotulo}”",
                                 "grupo do quadro não localizado em prancha", g.caixa))
             continue
         desenho = {}
         for c in por_grupo[i]:
             desenho.setdefault(c.pos, []).append(c)
         for l in g.linhas:
-            item = f"{g.nome} N{l.pos}"
+            item = f"{g.rotulo} N{l.pos}"
             cs = desenho.pop(l.pos, None)
             if not cs:
                 if folha.com_texto and por_grupo[i] and not _citada(folha, l.pos, por_grupo[i]):
@@ -553,7 +570,7 @@ def conferir_desenho(folha, q, dados=None):
             else:
                 certos += 1
         for pos, cs in desenho.items():
-            saida.append(Achado("Desenho × quadro", DIVERGENTE, f"{g.nome} N{pos} está no desenho e falta no quadro",
+            saida.append(Achado("Desenho × quadro", DIVERGENTE, f"{g.rotulo} N{pos} está no desenho e falta no quadro",
                                 cs[0].frase.texto, caixa(cs[0].frase)))
     if dados is not None:
         dados["armadura"] = {"certas": certos, "total": sum(len(g.linhas) for g in q.grupos)}

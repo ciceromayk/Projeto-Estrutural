@@ -6,7 +6,20 @@ const $ = id => document.getElementById(id);
 const relatorios = [], falhas = [], fila = [];
 const originais = new Map();   // arquivos já escolhidos, para analisar de novo
 const visiveis = new Set(["divergente", "ausente", "não verificável"]);
-let conjunto = [], atual = "geral", zoom = 1, ocupado = false;
+let conjunto = [], atual = "geral", zoom = 1, ocupado = false, ocultarRevisados = false;
+
+// revisão humana de cada apontamento, guardada neste navegador
+const REVISOES = { "confirmado": "Erro confirmado", "falso": "Alarme falso", "corrigido": "Corrigido" };
+const revisoes = JSON.parse(localStorage.getItem("revisoes-pranchas") || "{}");
+const chaveRevisao = (prancha, a) => `${prancha}|${a.grupo ?? ""}|${a.item}`;
+const revisao = (prancha, a) => revisoes[chaveRevisao(prancha, a)];
+function revisar(prancha, a, mudanca) {
+  const k = chaveRevisao(prancha, a), atual = { ...(revisoes[k] ?? {}), ...mudanca };
+  if (!atual.estado && !atual.nota) delete revisoes[k]; else revisoes[k] = atual;
+  localStorage.setItem("revisoes-pranchas", JSON.stringify(revisoes));
+}
+const pendentes = r => r.achados.filter(a => a.situacao !== "conforme");
+const curto = nome => /^\d{3}-/.test(nome) ? nome.split("-")[0] : nome;
 
 function el(tag, texto, cls) {
   const e = document.createElement(tag);
@@ -64,7 +77,7 @@ function visaoGeral() {
   const geral = $("geral");
   geral.replaceChildren(el("h2", "Visão geral"));
   const tabela = el("table"), cab = el("tr"), corpo = el("tbody");
-  ["Prancha", "Divergências", "Ausência de informação", "Conferir à mão"]
+  ["Prancha", "Divergências", "Ausência de informação", "Conferir à mão", "Revisados"]
     .forEach(t => cab.append(el("th", t)));
   const thead = el("thead");
   thead.append(cab);
@@ -74,6 +87,8 @@ function visaoGeral() {
     tr.append(el("td", r.nome));
     [[contar(r.achados, "divergente"), "alerta"], [contar(r.achados, "ausente"), "falta"], [contar(r.achados, "não verificável"), ""]]
       .forEach(([n, cls]) => tr.append(el("td", String(n), n ? cls : "")));
+    const abertos = pendentes(r), feitos = abertos.filter(a => revisao(r.nome, a)?.estado).length;
+    tr.append(el("td", abertos.length ? `${feitos} de ${abertos.length}` : "—", feitos === abertos.length ? "" : "falta"));
     tr.onclick = () => abrir(i);
     tr.onkeydown = e => { if (e.key === "Enter") abrir(i); };
     corpo.append(tr);
@@ -141,7 +156,11 @@ function visaoQuantitativos() {
     for (const l of t.linhas) {
       const tr = el("tr");
       tr.tabIndex = 0;
-      l.celulas.forEach(c => tr.append(el("td", c)));
+      l.celulas.forEach((c, k) => {
+        const td = el("td", k ? c : curto(c));
+        if (!k) td.title = c;
+        tr.append(td);
+      });
       tr.append(el("td", l.rotulo ?? resultado(l.situacao), { "divergente": "alerta", "não verificável": "falta" }[l.situacao]));
       if (l.detalhe) tr.title = l.detalhe;
       tr.onclick = () => abrir(l.i);
@@ -166,7 +185,6 @@ function desenhar() {
   document.querySelector("main").hidden = !temDados;
   $("csv").disabled = !temDados;
   $("refazer").disabled = ocupado || !originais.size;
-  $("refazer").disabled = ocupado || !originais.size;
   if (!temDados) return;
 
   const abas = $("abas");
@@ -181,9 +199,11 @@ function desenhar() {
 
   const r = typeof atual === "number" ? relatorios[atual] : null;
   // na aba de quantitativos a lista reúne o que não confere em todas as pranchas
-  const achados = r ? r.achados : atual === "geral" ? conjunto : relatorios.flatMap(x => x.achados
-    .filter(a => QUANTITATIVOS.includes(a.grupo))
-    .map(a => ({ ...a, caixa: null, item: `${x.nome.split("-")[0]} · ${a.item}` })));
+  const achados = r ? r.achados.map(a => ({ ...a, prancha: r.nome }))
+    : atual === "geral" ? conjunto.map(a => ({ ...a, prancha: "(conjunto)" }))
+    : relatorios.flatMap(x => x.achados
+      .filter(a => QUANTITATIVOS.includes(a.grupo))
+      .map(a => ({ ...a, prancha: x.nome, caixa: null, rotulo: `${curto(x.nome)} · ${a.item}` })));
   const filtros = $("filtros");
   filtros.replaceChildren();
   for (const s of Object.keys(SITUACOES)) {
@@ -192,10 +212,16 @@ function desenhar() {
     b.onclick = () => { visiveis.has(s) ? visiveis.delete(s) : visiveis.add(s); desenhar(); };
     filtros.append(b);
   }
+  const revisados = achados.filter(a => a.situacao !== "conforme" && revisao(a.prancha, a)?.estado).length;
+  const br = el("button", `ocultar revisados (${revisados})`);
+  br.setAttribute("aria-pressed", ocultarRevisados);
+  br.onclick = () => { ocultarRevisados = !ocultarRevisados; desenhar(); };
+  filtros.append(br);
 
   const lista = $("lista");
   lista.replaceChildren();
-  const mostrados = achados.filter(a => visiveis.has(a.situacao));
+  const mostrados = achados.filter(a => visiveis.has(a.situacao)
+    && !(ocultarRevisados && revisao(a.prancha, a)?.estado));
   const blocos = r
     ? [["Quantitativos", mostrados.filter(a => QUANTITATIVOS.includes(a.grupo))],
        ["Documentação", mostrados.filter(a => !QUANTITATIVOS.includes(a.grupo))]]
@@ -205,8 +231,9 @@ function desenhar() {
     const ul = el("ul");
     for (const a of itens) {
       const li = el("li", undefined, SITUACOES[a.situacao]);
-      li.append(el("small", a.grupo ? `${a.situacao} · ${a.grupo}` : a.situacao), el("b", a.item));
+      li.append(el("small", a.grupo ? `${a.situacao} · ${a.grupo}` : a.situacao), el("b", a.rotulo ?? a.item));
       if (a.detalhe) li.append(el("span", a.detalhe));
+      if (a.situacao !== "conforme") li.append(controleRevisao(a));
       if (a.caixa && r) {
         li.classList.add("clicavel");
         li.tabIndex = 0;
@@ -227,6 +254,24 @@ function desenhar() {
   $("controles").hidden = !r;
   if (r && img.getAttribute("src") !== r.imagem) { img.src = r.imagem; img.alt = `Prancha ${r.nome}`; ampliar(1); }
   $("marca").style.display = "none";
+}
+
+function controleRevisao(a) {
+  const caixa = el("div", undefined, "revisao"), feita = revisao(a.prancha, a) ?? {};
+  caixa.onclick = e => e.stopPropagation();
+  caixa.onkeydown = e => e.stopPropagation();
+  for (const [k, texto] of Object.entries(REVISOES)) {
+    const b = el("button", texto, k);
+    b.setAttribute("aria-pressed", feita.estado === k);
+    b.onclick = () => { revisar(a.prancha, a, { estado: feita.estado === k ? undefined : k }); desenhar(); };
+    caixa.append(b);
+  }
+  const nota = el("input");
+  Object.assign(nota, { type: "text", value: feita.nota ?? "", placeholder: "Observação da revisão" });
+  nota.setAttribute("aria-label", `Observação sobre ${a.item}`);
+  nota.onchange = () => revisar(a.prancha, a, { nota: nota.value.trim() || undefined });
+  caixa.append(nota);
+  return caixa;
 }
 
 async function marcar(a, li) {
@@ -268,9 +313,10 @@ addEventListener("drop", e => {
 $("csv").onclick = () => {
   // apóstrofo evita que a planilha trate texto da prancha como fórmula
   const c = v => `"${String(v ?? "").replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`;
-  const linhas = [["prancha", "situação", "grupo", "item", "detalhe"]];
-  relatorios.forEach(r => r.achados.forEach(a => linhas.push([r.nome, a.situacao, a.grupo, a.item, a.detalhe])));
-  conjunto.forEach(a => linhas.push(["(conjunto)", a.situacao, "Comparação", a.item, a.detalhe]));
+  const linhas = [["prancha", "situação", "grupo", "item", "detalhe", "revisão", "observação da revisão"]];
+  const rev = (prancha, a) => { const v = revisao(prancha, a) ?? {}; return [REVISOES[v.estado] ?? "", v.nota ?? ""]; };
+  relatorios.forEach(r => r.achados.forEach(a => linhas.push([r.nome, a.situacao, a.grupo, a.item, a.detalhe, ...rev(r.nome, a)])));
+  conjunto.forEach(a => linhas.push(["(conjunto)", a.situacao, "Comparação", a.item, a.detalhe, ...rev("(conjunto)", a)]));
   for (const t of quantitativos().tabelas) {
     for (const l of t.linhas) {
       const valores = t.colunas.slice(1).map((nome, k) => `${nome}: ${l.celulas[k + 1]}`).join("; ");

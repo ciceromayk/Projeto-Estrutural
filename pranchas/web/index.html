@@ -12,6 +12,7 @@
   <span id="estado" role="status" aria-live="polite"></span>
   <label class="botao primario">Adicionar pranchas<input class="arquivos" type="file" accept="application/pdf,.pdf,.dwg,.dxf" multiple></label>
   <button id="refazer" disabled>Analisar novamente</button>
+  <button id="pdf" disabled>Relatório PDF</button>
   <button id="csv" disabled>Baixar CSV</button>
 </header>
 <p id="aviso">Estimativas técnicas de conferência documental. Não avaliam a solução estrutural e exigem
@@ -32,7 +33,8 @@ revisão humana antes de qualquer uso em obra.</p>
   do modelo. Prancha escaneada não é lida. O tipo vem do nome do arquivo (FOR, ARM, VIG, LAJ, ESC, PRT, PRO)
   ou, se ele não disser, do campo de conteúdo do carimbo.</p>
   <p class="nota">Cada apontamento pode ser marcado como erro confirmado, alarme falso ou corrigido, com uma
-  observação. A revisão fica guardada neste navegador e sai no CSV.</p>
+  observação. A revisão fica guardada neste navegador e sai no relatório PDF e no CSV. O relatório traz um
+  recorte da prancha em cada divergência e ausência de informação.</p>
 </section>
 
 <main hidden>

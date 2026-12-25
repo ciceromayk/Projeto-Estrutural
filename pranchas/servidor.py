@@ -14,7 +14,7 @@ from .analise import AVISO, analisar, comparar_conjunto, extensao, nome_original
 
 WEB = Path(__file__).parent / "web"
 ARQUIVOS = {"/": ("index.html", "text/html"), "/estilo.css": ("estilo.css", "text/css"),
-            "/app.js": ("app.js", "text/javascript"), "/motor.js": ("motor-servidor.js", "text/javascript")}
+            "/app.js": ("app.js", "text/javascript"), "/relatorio.js": ("relatorio.js", "text/javascript"), "/motor.js": ("motor-servidor.js", "text/javascript")}
 LIMITE = 50 * 1024 * 1024
 LARGURA_IMAGEM = 3600
 

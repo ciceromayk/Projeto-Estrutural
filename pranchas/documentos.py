@@ -6,11 +6,11 @@ from .folha import chave
 
 G = "Documentação"
 TIPOS = (("FORMA", "fôrma"), ("FOR_", "fôrma"), ("PRT", "protensão"), ("PRO_", "protensão"), ("ARM", "armação"), ("VIGA", "armação"), ("VIG", "armação"),
-         ("LAJ", "armação"), ("FUND", "fundação"), ("LOC", "locação"))
+         ("LAJ", "armação"), ("ESC_", "armação"), ("ESCADA", "armação"), ("FUND", "fundação"), ("LOC", "locação"))
 
 CARIMBO = (("Cliente", "CLIENTE|REALIZA.A0"), ("Obra", None), ("Responsável técnico", "RESP0NS.{0,2}V"),
            ("Registro profissional (RNP/CREA)", None), ("Projetista", "PR0JETISTA"),
-           ("Escala", "ESCALA"), ("Data de emissão inicial", "EMISSA0INI?CIAL"),
+           ("Escala", "ESCA[LI]A"), ("Data de emissão inicial", "EMISSA0INI?CIAL"),
            ("Data da revisão", "DATA"), ("Assunto", "ASSUNT0|C0NTE.D0"),
            ("Folha", "F0LHA|PRAN?CHA"),
            ("Quadro de revisões (descrição)", "DESCRI.A0"))
@@ -41,9 +41,28 @@ def gerais_presentes(folha):
     return [item for item, padrao in GERAIS if re.search(padrao, folha.tudo)]
 
 
-def tipo_da_prancha(nome):
+def tipo_da_prancha(nome, folha=None):
+    """Pelo nome do arquivo; se ele não disser ('PIL', '28P'), pelo campo de conteúdo do carimbo."""
     n = nome.upper()
-    return next((t for marca, t in TIPOS if marca in n), None)
+    tipo = next((t for marca, t in TIPOS if marca in n), None)
+    if tipo or folha is None:
+        return tipo
+    return _tipo_pelo_carimbo(folha)
+
+
+def _tipo_pelo_carimbo(folha):
+    rotulos = [p for p in folha.frases if p.x0 > folha.largura * 0.75
+               and re.fullmatch(r"C0NTE.D0|ASSUNT0", chave(p.texto))]
+    for r in rotulos:
+        abaixo = [p for p in folha.frases if 0 < p.y0 - r.y1 < 45 and r.x0 - 10 < p.x0 < r.x0 + 0.2 * folha.largura]
+        texto = chave(" ".join(p.texto for p in sorted(abaixo, key=lambda p: (p.y0, p.x0))))
+        if "PR0TENS" in texto:
+            return "protensão"
+        if "F0RMA" in texto:
+            return "fôrma"
+        if re.search(r"ARM|DETALHAMENT0", texto):
+            return "armação"
+    return None
 
 
 def _no_carimbo(folha):
@@ -129,17 +148,17 @@ def edicoes_de_normas(folha):
 
 def so_detalhes(folha):
     """Protensão apenas com detalhes genéricos: sem resumo e sem cabos identificados em planta."""
-    return (tipo_da_prancha(folha.nome) == "protensão" and "DETALHEGENERIC0" in folha.tudo
+    return (tipo_da_prancha(folha.nome, folha) == "protensão" and "DETALHEGENERIC0" in folha.tudo
             and "RESUM0DE" not in folha.tudo
             and not any(re.fullmatch(r"C\d+", f.texto.strip()) for f in folha.frases))
 
 
 def conferir(folha):
     saida = []
-    tipo = tipo_da_prancha(folha.nome)
+    tipo = tipo_da_prancha(folha.nome, folha)
     exigidos = list(CARIMBO) + list(POR_TIPO.get(tipo, ()))
     if tipo is None:
-        saida.append(Achado(G, NAO_VERIFICAVEL, "Tipo de prancha não identificado pelo nome do arquivo",
+        saida.append(Achado(G, NAO_VERIFICAVEL, "Tipo de prancha não identificado pelo nome do arquivo nem pelo carimbo",
                             "só foram conferidos os itens comuns"))
     presentes = []
     if so_detalhes(folha):   # prancha de detalhes típicos não tem cabos para quantificar

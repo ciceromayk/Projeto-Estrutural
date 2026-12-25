@@ -51,6 +51,8 @@ class Folha:
         self.palavras = palavras
         self.frases = unir(palavras)
         self.tudo = chave(" ".join(f.texto for f in self.frases))
+        # com texto no arquivo, não achar um rótulo é ausência; lido dos traços, pode ser falha de leitura
+        self.com_texto = sum(p.do_arquivo for p in palavras) > 0.5 * max(len(palavras), 1)
 
     def achar(self, padrao, onde=None):
         """Frases cuja chave casa com o padrão (escrito já na forma de chave)."""

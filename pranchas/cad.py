@@ -127,7 +127,7 @@ def _palavras(texto, x, y, tamanho, avanco, dx, dy):
         cantos = [(x + dx * s + dy * h, y + dy * s - dx * h) for s in (ini, fim)
                   for h in (-0.2 * tamanho, 0.8 * tamanho)]
         xs, ys = [c[0] for c in cantos], [c[1] for c in cantos]
-        yield Palavra(m.group(), min(xs), min(ys), max(xs), max(ys), abs(dy) > abs(dx))
+        yield Palavra(m.group(), min(xs), min(ys), max(xs), max(ys), abs(dy) > abs(dx), True)
 
 
 def _abrir_dxf(caminho):

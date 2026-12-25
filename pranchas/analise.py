@@ -36,7 +36,7 @@ def analisar_folha(folha):
         achados += aco.conferir_quadro(quadro)
         achados += aco.conferir_resumo(quadro, quantitativos)
         achados += aco.conferir_desenho(folha, quadro, quantitativos)
-    elif documentos.tipo_da_prancha(folha.nome) in ("armação", "protensão") and not documentos.so_detalhes(folha):
+    elif documentos.tipo_da_prancha(folha.nome, folha) in ("armação", "protensão") and not documentos.so_detalhes(folha):
         achados.append(Achado("Quadro de aço", NAO_VERIFICAVEL, "Quadro de aço não localizado"))
     achados += protensao.conferir(folha, quantitativos)
     achados += concreto.conferir(folha)
@@ -54,7 +54,7 @@ def analisar_folha(folha):
     # quantitativos primeiro: é neles que a conferência se concentra
     grupos = ["Desenho × quadro", "Protensão", "Quadro de aço", "Resumo de aço", "Concreto", "Documentação"]
     achados.sort(key=lambda a: (ordem[a.situacao], grupos.index(a.grupo)))
-    return {"nome": folha.nome, "tipo": documentos.tipo_da_prancha(folha.nome),
+    return {"nome": folha.nome, "tipo": documentos.tipo_da_prancha(folha.nome, folha),
             "largura": folha.largura, "altura": folha.altura,
             "valores": documentos.valores_de_projeto(folha),
             "normas": {n: sorted(a) for n, a in documentos.edicoes_de_normas(folha).items()},

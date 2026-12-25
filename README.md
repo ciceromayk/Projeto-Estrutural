@@ -80,10 +80,17 @@ de registro profissional e outros problemas de carimbo contam como **ausência d
 - Usa o texto do PDF quando ele existe. O que foi plotado como traços é reconhecido pelo formato
   (`pranchas/glifos.json`). Uma linha de desenho
   encostada num número pode impedir a leitura. Todo "divergente" deve ser confirmado na prancha.
+- Nos traços, letras minúsculas não são reconhecidas: nomes de grupo como "Arm. negativas das lajes"
+  saem ilegíveis. Nesse caso cada chamada vai para o grupo que tem a mesma posição, bitola e
+  comprimento. Também não é lido texto inclinado plotado em traços.
+- Em prancha lida só pelos traços, a quantidade que fica abaixo do quadro sai como "não verificável"
+  quando há uma chamada da mesma posição lida só em parte (o "x" miúdo de "2x17", por exemplo).
+- Linhas de comprimento variável ("-VAR-") entram só na soma do resumo.
 - Volume de concreto e área de fôrmas não são conferidos: as pranchas usadas como referência não
   trazem esse quadro.
-- O tipo da prancha vem do nome do arquivo (`FORMA`, `FOR_`, `ARM`, `VIG`, `LAJ`, `PRT`, `PRO_`).
-- Ajustado com 9 pranchas de dois padrões de escritório. Outros padrões de carimbo ou de quadro
+- O tipo da prancha vem do nome do arquivo (`FORMA`, `FOR_`, `ARM`, `VIG`, `LAJ`, `ESC_`, `PRT`, `PRO_`)
+  ou, se o nome não disser, do campo de conteúdo do carimbo.
+- Ajustado com 23 pranchas de três escritórios. Outros padrões de carimbo ou de quadro
   podem exigir ajustes.
 
 ## Testes

@@ -40,7 +40,8 @@ def conferir(folha, dados=None):
     if not cabos:
         return [Achado(G, NAO_VERIFICAVEL, "Quadro de cabos não lido")]
 
-    faltam = sorted(set(range(1, max(cabos) + 1)) - set(cabos))
+    # a numeração pode continuar de outra prancha ('C14' a 'C26'): só conta buraco no meio
+    faltam = sorted(set(range(min(cabos), max(cabos) + 1)) - set(cabos))
     if faltam:
         saida.append(Achado(G, NAO_VERIFICAVEL, "Cabos fora da sequência ou não lidos",
                             ", ".join(f"C{c}" for c in faltam)))
@@ -86,9 +87,18 @@ def conferir(folha, dados=None):
         for m in re.finditer(r"(\d+)XC(\d+)(?:\((\d+)X([23]))?", chave(f.texto)):
             planta.setdefault(int(m.group(2)), []).append((int(m.group(1)), m.group(4), f))
     if not planta:   # cabos identificados um a um, só com o nome
-        for f in folha.frases:
-            if re.fullmatch(r"C\d+", f.texto.strip()) and not x0 < f.cx < x1:
-                planta.setdefault(int(f.texto.strip()[1:]), []).append((1, None, f))
+        # o rótulo do cabo é bem maior que as notas ('CABOS C21') e pode encostar numa cota ou nota
+        def grossura(p):
+            return (p.x1 - p.x0) if p.vertical else (p.y1 - p.y0)
+        tipico = sorted(grossura(p) for p in folha.palavras)[len(folha.palavras) // 2]
+        caixas = [v[6] for v in cabos.values()] + [v[6] for v in resumo.values()]
+        tx0, ty0 = min(c[0] for c in caixas) - 20, min(c[1] for c in caixas) - 80
+        tx1, ty1 = max(c[2] for c in caixas) + 20, max(c[3] for c in caixas) + 20
+        for p in folha.palavras:
+            t = p.texto.strip()
+            if (re.fullmatch(r"C\d+", t) and grossura(p) > 1.3 * tipico
+                    and not (tx0 < p.cx < tx1 and ty0 < p.cy < ty1)):
+                planta.setdefault(int(t[1:]), []).append((1, None, p))
     certos, ausentes, lista = 0, [], []
     for c, (n, q, unit, total, a, p, cx) in sorted(cabos.items()):
         # uma linha por cabo para o comparativo; "diverge" se a planta ou a própria conta não baterem

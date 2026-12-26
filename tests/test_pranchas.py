@@ -113,6 +113,18 @@ class TestLeitor(unittest.TestCase):
               for i, (t, x) in enumerate((("12", 100), ("N11", 109), ("Ø", 124), ("16", 130), ("C=655", 140)))]
         self.assertEqual([f.texto for f in Folha("x.pdf", 2000, 1000, ps).frases], ["12 N11 Ø 16 C=655"])
 
+    def test_rotulo_grande_de_laje_nao_entra_na_chamada(self):
+        # 'L4' (letra 10) cruza a chamada (letra 7) na mesma base; a chamada fica inteira e o rótulo à parte
+        ps = [Palavra("N3", 100, 93, 114, 100), Palavra("8", 118, 93, 123, 100), Palavra("Ø", 126, 94, 131, 99),
+              Palavra("L", 130, 90, 136, 100), Palavra("4", 137, 90, 143, 100),
+              Palavra("6.3", 134, 93, 150, 100), Palavra("C=579", 154, 93, 184, 100)]
+        frases = sorted(f.texto for f in Folha("x.pdf", 2000, 1000, ps).frases)
+        self.assertEqual(frases, ["L 4", "N3 8 Ø 6.3 C=579"])
+        # no carimbo a letra muda aos poucos: '22/08/2025 EMISSAO INICIAL' é uma linha só
+        ps = [Palavra("22/08/2025", 100, 91.6, 155, 100), Palavra("EMISSAO", 160, 93.2, 198, 100),
+              Palavra("INICIAL", 206, 94.4, 242, 100)]
+        self.assertEqual([f.texto for f in Folha("x.pdf", 2000, 1000, ps).frases], ["22/08/2025 EMISSAO INICIAL"])
+
     def test_palavra_minuscula_sem_espacos_falsos(self):
         def simbolo(x):
             return texto.Simbolo(x, 64.6, x + 2.6, 67.9, 0.2, np.array([(x, 64.6, x + 2.6, 67.9)]))

@@ -29,17 +29,24 @@ def unir(palavras, vao=2.2):
         frases = []
         for a0, a1, b0, b1, p in ref:
             h = b1 - b0
+            sinal = len(p.texto) == 1 and not p.texto.isalnum()   # 'Ø', '.', '-': altura própria
             for f in reversed(frases):
                 m = max(h, f["h"])
+                # rótulo grande de laje ou peça ('L4', 'L1A') passando por cima de uma chamada não entra nela
+                # (comparado com a última palavra: num carimbo a letra muda aos poucos ao longo da linha)
+                if not sinal and f["ult"] and max(h, f["ult"]) > 1.4 * max(min(h, f["ult"]), 0.1):
+                    continue
                 if abs(b1 - f["base"]) <= 0.3 * m and -0.5 * m <= a0 - f["fim"] <= vao * m:
                     f["p"].append(p)
                     f["fim"] = max(f["fim"], a1)
                     if 0.75 <= h / max(f["h"], 0.1) <= 1.33:
                         f["base"] = b1   # chamada ao longo de barra pouco inclinada: a base sobe aos poucos
                     f["h"] = m
+                    if not sinal:
+                        f["ult"] = h
                     break
             else:
-                frases.append({"p": [p], "fim": a1, "base": b1, "h": h})
+                frases.append({"p": [p], "fim": a1, "base": b1, "h": h, "ult": None if sinal else h})
         for f in frases:
             ps = f["p"]
             if vertical and not any(p.vertical for p in ps):

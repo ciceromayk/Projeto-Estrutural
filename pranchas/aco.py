@@ -261,7 +261,8 @@ def _bitola(t):
 def chamadas(folha, q):
     """Chamadas de armadura com comprimento: '2x17 N4 ø6.3 C=37'."""
     fora = [f for f in folha.frases if _no_desenho(f, q)]
-    comprimentos = [(f, re.match(r"^(?:C/(?:\d+|NERV))?C=(\d+|VAR)", _k(f))) for f in fora]
+    # a barra de 'C/18' pode faltar na leitura dos traços
+    comprimentos = [(f, re.match(r"^(?:C/?(?:\d+|NERV))?C=(\d+|VAR)", _k(f))) for f in fora]
     comprimentos = [(f, m.group(1)) for f, m in comprimentos if m]
     saida = []
     for f in fora:
@@ -280,7 +281,8 @@ def chamadas(folha, q):
             comp = m.group(5)
             if not comp:   # comprimento na linha de baixo
                 perto = [(abs(c.cx - f.cx) + abs(c.y0 - f.y1), v) for c, v in comprimentos
-                         if c.vertical == f.vertical and abs(c.cx - f.cx) < 25 and abs(c.cy - f.cy) < 18]
+                         if c.vertical == f.vertical and (
+                             (abs(c.cx - f.cx) < 25 and abs(c.cy - f.cy) < 18) or _linha_seguinte(f, c))]
                 comp = min(perto)[1] if perto else None
             if comp:
                 saida.append(Chamada(int(m.group(3)), int(m.group(1) or 1) * int(m.group(2)),
@@ -299,6 +301,16 @@ def chamadas(folha, q):
 
 
 AGRUPADA = re.compile(r"^(\d+)((?:N\d+){2,})C/\d+$")
+
+
+def _linha_seguinte(f, c):
+    """'C=112' na linha seguinte, alinhado pelo começo da chamada: com linhas de tamanhos diferentes,
+    os centros se afastam. Em pé (de baixo para cima), o começo é a ponta de baixo e a linha seguinte
+    fica à direita."""
+    if f.vertical:
+        h = f.x1 - f.x0
+        return abs(c.y1 - f.y1) <= 1.5 * h and 0 < c.x0 - f.x0 <= 2.5 * h
+    return abs(c.x0 - f.x0) <= 1.5 * f.h and 0 < c.y0 - f.y0 <= 2.5 * f.h
 
 
 def _comprimento_abaixo(f, frases):
@@ -325,8 +337,10 @@ def _comprimento_abaixo(f, frases):
 
 
 def _k(f):
-    # mantém o ponto das bitolas fora da expressão: 6.3 -> 63, 12.5 -> 125
-    return chave(f.texto)
+    # mantém o ponto das bitolas fora da expressão: 6.3 -> 63, 12.5 -> 125.
+    # '7 17 N4 Ø 5': o 'x' miúdo de '7x17' não foi lido; dois números antes da posição só podem ser
+    # repetições × quantidade
+    return chave(re.sub(r"^(\d+) (\d+) (N\d)", r"\1X\2 \3", f.texto.strip()))
 
 
 def _sem_prefixo(k):

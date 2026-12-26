@@ -190,6 +190,8 @@ class TestNorcalc(unittest.TestCase):
         q = aco.ler_quadro(f)
         cs = sorted((c.pos, c.quant, c.comp) for c in aco.chamadas(f, q) if c.pos == 1)
         self.assertEqual(cs, [(1, 10, 350), (1, 20, 350)])
+        # a conta da quantidade aparece no apontamento, do pavimento de baixo para o de cima
+        self.assertEqual(aco._soma(f, [c for c in aco.chamadas(f, q) if c.pos == 1]), "5×2 + 10×2 = 30")
 
     def test_chamada_agrupada_confere_so_quantidade(self):
         # escada: '20 N1 N2 C/10' diz 20 barras de cada posição, sem bitola nem comprimento

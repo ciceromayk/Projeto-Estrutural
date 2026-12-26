@@ -440,6 +440,29 @@ class TestDocumentacao(unittest.TestCase):
         self.assertNotIn("Cargas adotadas", faltam)
         self.assertIn("Contraflechas", faltam)
 
+    def test_erro_de_modelo_de_carimbo_vira_um_item_do_conjunto(self):
+        tipo = {"a": "armação", "b": "fôrma", "c": "armação", "d": "armação"}
+        def prancha(nome, pendencias):
+            return {"nome": nome, "gerais": [], "valores": {}, "pendencias_doc": pendencias}
+        sem_crea = lambda n: ["Registro profissional (RNP/CREA)", f"não localizado na prancha de {tipo[n]}", "ausente"]
+        pracha = ["Erro de digitação no carimbo", "escrito “PRACHA” em vez de “PRANCHA”", "ausente"]
+        rs = [prancha(n, [sem_crea(n), pracha]) for n in "abc"] + [prancha("d", [["Data", "x", "ausente"]])]
+        grupos = [g for g in analise.comparar_conjunto(rs) if "agrupa" in g]
+        crea = next(g for g in grupos if g["item"].startswith("Registro"))
+        # tipos de prancha diferentes no detalhe contam como o mesmo problema
+        self.assertEqual(crea["item"], "Registro profissional (RNP/CREA): em 3 de 4 pranchas")
+        self.assertIn("não ocorre em d", crea["detalhe"])
+        self.assertEqual(len(crea["agrupa"]["pares"]), 2)
+        self.assertEqual(len(grupos), 2)   # o item da prancha d, sozinho, fica na prancha
+        # com mais de 10 pranchas fora do grupo, o item diz onde o problema está
+        muitas = [prancha(f"{i:03d}-X-ARM-R00.PDF", [pracha]) for i in range(1, 15)] + \
+                 [prancha(f"{i:03d}-X-ARM-R00.PDF", []) for i in range(15, 26)]
+        g = next(g for g in analise.comparar_conjunto(muitas) if "agrupa" in g)
+        self.assertIn("não ocorre em 11 pranchas; ocorre em 1, 2, 3", g["detalhe"])
+        self.assertTrue(g["detalhe"].endswith(", 14"))
+        # em menos da metade do conjunto, ou em menos de 3 pranchas, nada se agrupa
+        self.assertFalse([g for g in analise.comparar_conjunto(rs[:2]) if "agrupa" in g])
+
     def test_revisao_do_arquivo_diferente_do_carimbo(self):
         folha = Folha("118-EXEMPLO-FORMA-R02.PDF", 3370, 2384,
                       [palavra("R01", 2900, 1900), palavra("10/01/2026", 2990, 1900)])

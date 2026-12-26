@@ -84,6 +84,9 @@ de registro profissional e outros problemas de carimbo contam como **ausência d
 - Quadros de concreto e endereço do projetista iguais em todas as pranchas enviadas.
 - Informações gerais (fck, a/c, agressividade, módulo, normas, cobrimentos etc.) bastam em uma
   prancha do conjunto. Envie todas juntas.
+- O mesmo problema de documentação em pelo menos 3 pranchas e na metade do conjunto ou mais (registro
+  profissional ausente, "Nº PRACHA" no carimbo) vem do modelo de carimbo: vira um item só na visão
+  geral, com as pranchas onde ele não ocorre, e sai da lista de cada prancha.
 
 ## Limitações
 

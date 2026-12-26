@@ -1,6 +1,6 @@
 """Junta as conferências de uma prancha e compara o conjunto."""
-import re
 import base64
+import re
 from pathlib import Path
 
 from . import aco, cad, concreto, documentos, protensao
@@ -63,6 +63,9 @@ def analisar_folha(folha):
             "especificacao": concreto.quadro(folha), "cep": _cep_projetista(folha),
             "gerais": documentos.gerais_presentes(folha),
             "quantitativos": quantitativos,
+            # para o conjunto achar o mesmo problema de documentação repetido em muitas pranchas
+            "pendencias_doc": [[a.item, a.detalhe, a.situacao] for a in achados
+                               if a.grupo == "Documentação" and a.situacao != CONFORME],
             "achados": [a.dicio() for a in achados]}
 
 
@@ -92,6 +95,39 @@ def _gerais(relatorios):
     if ha:
         saida.append({"situacao": CONFORME, "item": f"{len(ha)} informações gerais presentes no conjunto",
                       "detalhe": ", ".join(ha)})
+    return saida
+
+
+def _repetidos(relatorios, minimo=3):
+    """O mesmo problema de documentação em boa parte do conjunto vem do modelo de carimbo: um item só, com
+    as pranchas que fogem dele. 'agrupa' lista os pares (item, detalhe) que a interface tira de cada prancha."""
+    total = len(relatorios)
+    base = lambda d: re.sub(r" na prancha de .*$", "", d)
+    grupos = {}
+    for r in relatorios:
+        for item, detalhe, situacao in r.get("pendencias_doc", []):
+            g = grupos.setdefault((item, base(detalhe)), {"situacao": situacao, "pranchas": [], "pares": set()})
+            if r["nome"] not in g["pranchas"]:
+                g["pranchas"].append(r["nome"])
+            g["pares"].add((item, detalhe))
+    saida = []
+    for (item, detalhe), g in sorted(grupos.items(), key=lambda kv: -len(kv[1]["pranchas"])):
+        n = len(g["pranchas"])
+        if n < minimo or 2 * n < total:
+            continue
+        sem = [r["nome"] for r in relatorios if r["nome"] not in g["pranchas"]]
+        if not sem:
+            fora = "em todas as pranchas enviadas"
+        elif len(sem) <= 10:
+            fora = "não ocorre em " + ", ".join(sem)
+        else:   # muitas exceções: diz onde ele está, pelo número da prancha
+            fora = f"não ocorre em {len(sem)} pranchas; ocorre em " + ", ".join(
+                n if _numero(n) is None else str(_numero(n)) for n in g["pranchas"])
+        saida.append({"situacao": g["situacao"], "grupo": "Documentação",
+                      "item": f"{item}: em {n} de {total} pranchas",
+                      "detalhe": f"{detalhe + ' · ' if detalhe else ''}repetido no conjunto, provável modelo de "
+                                 f"carimbo; {fora}",
+                      "agrupa": {"pranchas": g["pranchas"], "pares": sorted(g["pares"])}})
     return saida
 
 
@@ -160,4 +196,4 @@ def comparar_conjunto(relatorios):
         if len(anos) > 1:
             saida.append({"situacao": DIVERGENTE, "item": f"NBR {numero} com edições diferentes no conjunto",
                           "detalhe": "; ".join(f"{a}: {', '.join(n)}" for a, n in sorted(anos.items()))})
-    return saida + _especificacoes(relatorios) + _gerais(relatorios)
+    return _repetidos(relatorios) + saida + _especificacoes(relatorios) + _gerais(relatorios)

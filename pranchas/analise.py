@@ -120,8 +120,9 @@ def _repetidos(relatorios, minimo=3):
             fora = "em todas as pranchas enviadas"
         elif len(sem) <= 10:
             fora = "não ocorre em " + ", ".join(sem)
-        else:
-            fora = f"não ocorre em {len(sem)} pranchas"
+        else:   # muitas exceções: diz onde ele está, pelo número da prancha
+            fora = f"não ocorre em {len(sem)} pranchas; ocorre em " + ", ".join(
+                n if _numero(n) is None else str(_numero(n)) for n in g["pranchas"])
         saida.append({"situacao": g["situacao"], "grupo": "Documentação",
                       "item": f"{item}: em {n} de {total} pranchas",
                       "detalhe": f"{detalhe + ' · ' if detalhe else ''}repetido no conjunto, provável modelo de "

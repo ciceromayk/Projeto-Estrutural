@@ -454,6 +454,12 @@ class TestDocumentacao(unittest.TestCase):
         self.assertIn("não ocorre em d", crea["detalhe"])
         self.assertEqual(len(crea["agrupa"]["pares"]), 2)
         self.assertEqual(len(grupos), 2)   # o item da prancha d, sozinho, fica na prancha
+        # com mais de 10 pranchas fora do grupo, o item diz onde o problema está
+        muitas = [prancha(f"{i:03d}-X-ARM-R00.PDF", [pracha]) for i in range(1, 15)] + \
+                 [prancha(f"{i:03d}-X-ARM-R00.PDF", []) for i in range(15, 26)]
+        g = next(g for g in analise.comparar_conjunto(muitas) if "agrupa" in g)
+        self.assertIn("não ocorre em 11 pranchas; ocorre em 1, 2, 3", g["detalhe"])
+        self.assertTrue(g["detalhe"].endswith(", 14"))
         # em menos da metade do conjunto, ou em menos de 3 pranchas, nada se agrupa
         self.assertFalse([g for g in analise.comparar_conjunto(rs[:2]) if "agrupa" in g])
 

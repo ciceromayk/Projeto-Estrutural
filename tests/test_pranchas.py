@@ -191,6 +191,10 @@ class TestNorcalc(unittest.TestCase):
         chamadas = [palavra("N1 20 Ø 10 C=350", 100, 200)]
         achados = aco.conferir_desenho(self.folha(chamadas), aco.ler_quadro(self.folha(chamadas)))
         self.assertEqual([a.item for a in divergencias(achados)], ["V1 N2 está no quadro e falta no desenho"])
+        # o outro lado da comparação: o detalhe do desenho onde a posição deveria estar
+        falta = divergencias(achados)[0]
+        self.assertEqual(falta.outra_legenda, "Detalhe “V1 14X50” no desenho")
+        self.assertLess(falta.outra_caixa[0], 300)
         # lido dos traços, a falta pode ser falha de leitura: fica para conferir à mão
         f = self.folha([palavra("N1 20 Ø 10 C=350", 100, 200)], do_arquivo=False)
         achados = aco.conferir_desenho(f, aco.ler_quadro(f))

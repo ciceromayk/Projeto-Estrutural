@@ -47,6 +47,10 @@ A versão online baixa o Pyodide, o pdf.js e o jsPDF de `cdn.jsdelivr.net`.
 A aba **Quantitativos** reúne as tabelas desenho × quadro, cabo a cabo (planta × quadro), quadro × resumo
 de aço e cabos × resumo de protensão de todas as pranchas enviadas. Elas também saem no CSV.
 
+Ao clicar num apontamento do desenho × quadro, a vista vai a um lado da comparação e um painel mostra o
+outro: a linha do quadro e o detalhe do desenho onde a posição deveria estar, ou a chamada do desenho e
+a linha do quadro. Clicar no painel troca os dois. No relatório PDF, os dois recortes saem lado a lado.
+
 Cada apontamento pode ser marcado como erro confirmado, alarme falso ou corrigido, com uma observação
 (guardada no navegador). O botão **Relatório PDF** monta, no próprio navegador, um PDF com o resumo por
 prancha, as tabelas de quantitativos, a comparação entre pranchas e cada divergência ou ausência de

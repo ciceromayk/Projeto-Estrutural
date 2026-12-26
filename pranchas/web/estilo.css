@@ -54,6 +54,16 @@ nav button.ativa { border-left-color:var(--tinta); background:var(--bg); font-we
 #img { display:block; width:100%; }
 #marca { position:absolute; border:3px solid var(--divergente); background:rgba(179,38,30,.14);
          border-radius:3px; display:none; }
+#marca.grande { background:none; border-style:dashed; }
+#par { position:fixed; z-index:5; width:min(462px,40vw); margin:0; background:var(--cartao);
+       border:1px solid var(--linha); border-radius:8px; box-shadow:0 4px 16px rgba(0,0,0,.18); overflow:hidden; }
+#par[hidden] { display:none; }
+#par figcaption { display:flex; align-items:center; gap:6px; padding:4px 4px 4px 10px; font-size:12px;
+                  font-weight:600; border-bottom:1px solid var(--linha); }
+#par figcaption span { flex:1; }
+#par figcaption button { padding:0 8px; }
+#trocar { display:block; padding:0; border:0; border-radius:0; background:#fff; cursor:zoom-in; }
+#trocar canvas { display:block; width:100%; height:auto; }
 #controles { position:sticky; top:8px; left:8px; z-index:2; display:flex; gap:4px; width:max-content;
              margin:0 0 -44px 8px; padding-top:8px; }
 #geral { padding:16px; overflow-x:auto; }

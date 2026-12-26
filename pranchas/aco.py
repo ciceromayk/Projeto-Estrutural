@@ -593,6 +593,11 @@ def conferir_desenho(folha, q, dados=None):
         desenho = {}
         for c in por_grupo[i]:
             desenho.setdefault(c.pos, []).append(c)
+        # onde fica o detalhe do grupo: o título e as chamadas que caíram nele
+        partes = [f for f in [g.titulo_desenho] + [c.frase for c in por_grupo[i]] if f is not None]
+        no_desenho = dict(outra_caixa=caixa(*partes) if partes else None,
+                          outra_legenda=f"Detalhe “{g.titulo_desenho.texto.lstrip('-| ') if g.titulo_desenho else g.rotulo}” no desenho")
+        no_quadro = dict(outra_caixa=g.caixa, outra_legenda=f"“{g.rotulo}” no quadro de aço")
         for l in g.linhas:
             item = f"{g.rotulo} N{l.pos}"
             cs = desenho.pop(l.pos, None)
@@ -600,10 +605,10 @@ def conferir_desenho(folha, q, dados=None):
                 if folha.com_texto and por_grupo[i] and not _citada(folha, l.pos, por_grupo[i]):
                     saida.append(Achado("Desenho × quadro", DIVERGENTE, f"{item} está no quadro e falta no desenho",
                                         f"{l.quant} Ø{l.bitola:g} C={'VAR' if l.unit is None else l.unit} no quadro; N{l.pos} não aparece no detalhe",
-                                        l.caixa))
+                                        l.caixa, **no_desenho))
                 else:
                     saida.append(Achado("Desenho × quadro", NAO_VERIFICAVEL, item,
-                                        "chamada com comprimento não encontrada no desenho", l.caixa))
+                                        "chamada com comprimento não encontrada no desenho", l.caixa, **no_desenho))
                 continue
             if any(c.duvidosa for c in cs):
                 saida.append(Achado("Desenho × quadro", NAO_VERIFICAVEL, item,
@@ -619,7 +624,7 @@ def conferir_desenho(folha, q, dados=None):
                     vezes = f" × {mult} repetições = {qd * mult}" if mult > 1 else ""
                     saida.append(Achado("Desenho × quadro", DIVERGENTE, item,
                                         f"quantidade no desenho {qd}{vezes}, no quadro {l.quant} (chamada agrupada: “{cs[0].frase.texto}”)",
-                                        caixa(*[c.frase for c in cs])))
+                                        caixa(*[c.frase for c in cs]), l.caixa, f"N{l.pos} no quadro de aço"))
                 continue
             bit = sorted({c.bitola for c in cs})
             if bit != [l.bitola]:
@@ -645,14 +650,14 @@ def conferir_desenho(folha, q, dados=None):
                                     caixa(pedaco)))
             elif erro:
                 saida.append(Achado("Desenho × quadro", DIVERGENTE, item, "; ".join(erro),
-                                    caixa(*[c.frase for c in cs])))
+                                    caixa(*[c.frase for c in cs]), l.caixa, f"N{l.pos} no quadro de aço"))
             else:
                 certos += 1
         for pos, cs in desenho.items():
             if all(c.agrupada for c in cs):
                 continue   # chamada agrupada sem bitola: não basta para dizer que a posição falta no quadro
             saida.append(Achado("Desenho × quadro", DIVERGENTE, f"{g.rotulo} N{pos} está no desenho e falta no quadro",
-                                cs[0].frase.texto, caixa(cs[0].frase)))
+                                cs[0].frase.texto, caixa(cs[0].frase), **no_quadro))
     if dados is not None:
         dados["armadura"] = {"certas": certos, "total": sum(len(g.linhas) for g in q.grupos)}
     if certos:

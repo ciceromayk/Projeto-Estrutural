@@ -1,4 +1,5 @@
 """Quadro de aço, resumo de aço e confronto com as chamadas do desenho."""
+import math
 import re
 from dataclasses import dataclass, field
 
@@ -243,6 +244,11 @@ class Chamada:
     frase: object
     duvidosa: bool = False   # há falha de leitura dentro do comprimento
     agrupada: bool = False   # '14 N4 N5 N10 C/10': só quantidade, sem bitola nem comprimento
+    conta: str = ""          # como a quantidade está escrita: '10×20'
+
+    @property
+    def parcela(self):
+        return self.conta or str(self.quant)
 
 
 def _no_desenho(p, q):
@@ -261,7 +267,8 @@ def _bitola(t):
 def chamadas(folha, q):
     """Chamadas de armadura com comprimento: '2x17 N4 ø6.3 C=37'."""
     fora = [f for f in folha.frases if _no_desenho(f, q)]
-    comprimentos = [(f, re.match(r"^(?:C/(?:\d+|NERV))?C=(\d+|VAR)", _k(f))) for f in fora]
+    # a barra de 'C/18' pode faltar na leitura dos traços
+    comprimentos = [(f, re.match(r"^(?:C/?(?:\d+|NERV))?C=(\d+|VAR)", _k(f))) for f in fora]
     comprimentos = [(f, m.group(1)) for f, m in comprimentos if m]
     saida = []
     for f in fora:
@@ -271,7 +278,8 @@ def chamadas(folha, q):
                 comp = _comprimento_abaixo(f, fora)
             if comp:
                 saida.append(Chamada(int(m.group(1)), int(m.group(2) or 1) * int(m.group(3)),
-                                     float(m.group(4)), _comp(comp), f))
+                                     float(m.group(4)), _comp(comp), f,
+                                     conta=f"{m.group(2)}×{m.group(3)}" if m.group(2) else ""))
     if saida:
         return saida
     for f in fora:
@@ -280,12 +288,14 @@ def chamadas(folha, q):
             comp = m.group(5)
             if not comp:   # comprimento na linha de baixo
                 perto = [(abs(c.cx - f.cx) + abs(c.y0 - f.y1), v) for c, v in comprimentos
-                         if c.vertical == f.vertical and abs(c.cx - f.cx) < 25 and abs(c.cy - f.cy) < 18]
+                         if c.vertical == f.vertical and (
+                             (abs(c.cx - f.cx) < 25 and abs(c.cy - f.cy) < 18) or _linha_seguinte(f, c))]
                 comp = min(perto)[1] if perto else None
             if comp:
                 saida.append(Chamada(int(m.group(3)), int(m.group(1) or 1) * int(m.group(2)),
                                      _bitola(m.group(4)), _comp(comp), f,
-                                     bool(re.search(r"C=(\s+\d|\d+\s\d|\d+\.\d)", f.texto))))
+                                     bool(re.search(r"C=(\s+\d|\d+\s\d|\d+\.\d)", f.texto)),
+                                     conta=f"{m.group(1)}×{m.group(2)}" if m.group(1) else ""))
     # escadas: várias posições numa chamada só, com a quantidade de cada uma e o espaçamento
     completas = {c.pos for c in saida}
     for f in fora:
@@ -299,6 +309,45 @@ def chamadas(folha, q):
 
 
 AGRUPADA = re.compile(r"^(\d+)((?:N\d+){2,})C/\d+$")
+
+
+NIVEL = re.compile(r"SUBSOLO\s*\d*|T[EÉ]RREO|COBERTA|MEZANINO|\d+\s*[º°O]?\s*PAV(?:TO|IMENTO)?|PAV(?:TO|IMENTO)\s*\d+",
+                   re.I)
+
+
+def _nivel(folha, f, raio=160.0):
+    """Nome do pavimento escrito junto da chamada (elevação de pilar): o mais próximo, dentro do raio."""
+    perto = [(math.hypot(n.cx - f.cx, n.cy - f.cy), m.group(0).upper())
+             for n in folha.frases for m in [NIVEL.search(n.texto)] if m]
+    perto = [p for p in perto if p[0] <= raio]
+    if not perto:
+        return None
+    # '110PAVTO': o 'º' de '11ºPAVTO' lido como zero nos traços
+    return re.sub(r"\s+", " ", re.sub(r"^(\d+)[0O]\s*(PAV)", r"\1º \2", min(perto)[1]))
+
+
+def _soma(folha, cs):
+    """'10×20 (junto a SUBSOLO 2) + 11×30 (junto a SUBSOLO 3) = 530': a conta da quantidade do desenho."""
+    total = sum(c.quant for c in cs)
+    if len(cs) == 1 and not cs[0].conta:
+        return str(total)
+    cs = sorted(cs, key=lambda c: -c.frase.cy)   # do pavimento de baixo para o de cima
+    niveis = [_nivel(folha, c.frase) for c in cs]
+    marca = len({n for n in niveis if n}) > 1   # o pavimento só ajuda se distingue as parcelas
+    partes = [c.parcela + (f" (junto a {n})" if marca and n else "") for c, n in zip(cs, niveis)]
+    return f"{' + '.join(partes)} = {total}"
+
+
+def _linha_seguinte(f, c):
+    """'C=112' na linha seguinte, alinhado pelo começo da chamada: com linhas de tamanhos diferentes,
+    os centros se afastam. Em pé (de baixo para cima), o começo é a ponta de baixo e a linha seguinte
+    fica à direita."""
+    h, hc = (f.x1 - f.x0, c.x1 - c.x0) if f.vertical else (f.h, c.h)
+    if not 0.6 <= hc / max(h, 0.1) <= 1.6:   # linhas da mesma chamada têm a mesma altura de letra
+        return False
+    if f.vertical:
+        return abs(c.y1 - f.y1) <= 1.5 * h and 0 < c.x0 - f.x0 <= 2.5 * h
+    return abs(c.x0 - f.x0) <= 1.5 * h and 0 < c.y0 - f.y0 <= 2.5 * h
 
 
 def _comprimento_abaixo(f, frases):
@@ -325,8 +374,10 @@ def _comprimento_abaixo(f, frases):
 
 
 def _k(f):
-    # mantém o ponto das bitolas fora da expressão: 6.3 -> 63, 12.5 -> 125
-    return chave(f.texto)
+    # mantém o ponto das bitolas fora da expressão: 6.3 -> 63, 12.5 -> 125.
+    # '7 17 N4 Ø 5': o 'x' miúdo de '7x17' não foi lido; dois números antes da posição só podem ser
+    # repetições × quantidade
+    return chave(re.sub(r"^(\d+) (\d+) (N\d)", r"\1X\2 \3", f.texto.strip()))
 
 
 def _sem_prefixo(k):
@@ -639,7 +690,7 @@ def conferir_desenho(folha, q, dados=None):
             qd = sum(c.quant for c in cs)
             if qd * mult != l.quant:
                 vezes = f" × {mult} repetições = {qd * mult}" if mult > 1 else ""
-                erro.append(f"quantidade no desenho {qd}{vezes}, no quadro {l.quant}")
+                erro.append(f"quantidade no desenho {_soma(folha, cs)}{vezes}, no quadro {l.quant}")
             pedaco = None
             if erro and len(erro) == 1 and qd * mult < l.quant and not folha.com_texto:
                 pedaco = _pedaco_nao_lido(folha, l, por_grupo[i], ch_todas)

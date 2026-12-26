@@ -47,6 +47,11 @@ A versão online baixa o Pyodide, o pdf.js e o jsPDF de `cdn.jsdelivr.net`.
 A aba **Quantitativos** reúne as tabelas desenho × quadro, cabo a cabo (planta × quadro), quadro × resumo
 de aço e cabos × resumo de protensão de todas as pranchas enviadas. Elas também saem no CSV.
 
+Quando a mesma posição aparece em várias chamadas (pilar repetido em pavimentos, viga com trechos), o app
+soma todas antes de comparar com o quadro, e o apontamento mostra a conta, do pavimento de baixo para o de
+cima: "11×30 (junto a SUBSOLO 3) + 10×20 (junto a SUBSOLO 2) = 530, no quadro 730". O pavimento é o nome
+de nível escrito mais perto da chamada e só aparece quando distingue as parcelas.
+
 Ao clicar num apontamento do desenho × quadro, a vista vai a um lado da comparação e um painel mostra o
 outro: a linha do quadro e o detalhe do desenho onde a posição deveria estar, ou a chamada do desenho e
 a linha do quadro. Clicar no painel troca os dois. No relatório PDF, os dois recortes saem lado a lado.

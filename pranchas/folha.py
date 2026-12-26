@@ -34,6 +34,8 @@ def unir(palavras, vao=2.2):
                 if abs(b1 - f["base"]) <= 0.3 * m and -0.5 * m <= a0 - f["fim"] <= vao * m:
                     f["p"].append(p)
                     f["fim"] = max(f["fim"], a1)
+                    if 0.75 <= h / max(f["h"], 0.1) <= 1.33:
+                        f["base"] = b1   # chamada ao longo de barra pouco inclinada: a base sobe aos poucos
                     f["h"] = m
                     break
             else:

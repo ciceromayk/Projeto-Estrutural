@@ -262,6 +262,121 @@ def _passada(todos, vertical, cache):
     return palavras
 
 
+# chamada de armadura escrita ao longo da barra: '12 N4 Ø 8 C=625'
+_CHAMADA_INCLINADA = re.compile(r"^(?:\d+X)?\d+N\d+Ø\d")   # forma sem espaços
+
+
+def _angulos_das_barras(pagina, minimo=800.0, maximo=8):
+    """Direções de leitura das barras inclinadas, com as linhas de cada uma: soma do comprimento
+    das linhas longas por grau."""
+    soma, linhas = {}, {}
+    for obj in list(pagina.lines) + list(pagina.curves):
+        pts = obj["pts"]
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            if math.hypot(bx - ax, by - ay) > 40:
+                a = round(math.degrees(math.atan2(by - ay, bx - ax))) % 180
+                if min(a % 90, 90 - a % 90) > 2:
+                    soma[a] = soma.get(a, 0) + math.hypot(bx - ax, by - ay)
+                    linhas.setdefault(a, []).append((ax, ay, bx, by))
+    saida = []
+    for a, total in sorted(soma.items(), key=lambda t: -t[1])[:maximo]:
+        if total < minimo:
+            break
+        segs = np.array(sum((linhas.get(v, []) for v in (a - 1, a, a + 1)), []), dtype=float)
+        t = a - 180 if a > 90 else a   # leitura da esquerda para a direita
+        saida.append((t, segs))
+        if abs(t) > 45:   # quase em pé: pode ser lida de baixo para cima ou de cima para baixo
+            saida.append((t - 180 if t > 0 else t + 180, segs))
+    return saida
+
+
+def _perto(todos, segs, raio=25.0):
+    """Símbolos a menos de 'raio' de alguma das linhas: o texto da chamada corre junto da barra."""
+    if not todos:
+        return []
+    c = np.array([((s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2) for s in todos])
+    a, d = segs[:, :2], segs[:, 2:] - segs[:, :2]
+    perto = np.zeros(len(c), dtype=bool)
+    for i in range(0, len(segs), 200):
+        ai, di = a[i:i + 200], d[i:i + 200]
+        rel = c[:, None, :] - ai[None]
+        u = np.clip((rel * di[None]).sum(-1) / np.maximum((di * di).sum(-1), 1e-9)[None], 0, 1)
+        dist = np.hypot(*(rel - u[..., None] * di[None]).transpose(2, 0, 1))
+        perto |= (dist <= raio).any(1)
+    return [s for s, p in zip(todos, perto) if p]
+
+
+def _girar(todos, graus):
+    """Gira o desenho para que a direção 'graus' fique na horizontal."""
+    c, s = math.cos(math.radians(graus)), math.sin(math.radians(graus))
+    saida = []
+    for simb in todos:
+        a = simb.segmentos
+        xs = np.stack([a[:, 0] * c + a[:, 1] * s, a[:, 2] * c + a[:, 3] * s], axis=1)
+        ys = np.stack([-a[:, 0] * s + a[:, 1] * c, -a[:, 2] * s + a[:, 3] * c], axis=1)
+        seg = np.stack([xs[:, 0], ys[:, 0], xs[:, 1], ys[:, 1]], axis=1)
+        saida.append(Simbolo(xs.min(), ys.min(), xs.max(), ys.max(), simb.largura, seg))
+    return saida
+
+
+def _frases_giradas(palavras):
+    """Junta as palavras de uma passada girada em frases, no referencial girado."""
+    frases = []
+    for p in sorted(palavras, key=lambda p: p.x0):
+        for f in reversed(frases):
+            m = max(p.h, f["h"])
+            if abs(p.y1 - f["base"]) <= 0.3 * m and -0.5 * m <= p.x0 - f["fim"] <= 2.2 * m:
+                f["p"].append(p)
+                f["fim"], f["h"], f["base"] = max(f["fim"], p.x1), m, p.y1
+                break
+        else:
+            frases.append({"p": [p], "fim": p.x1, "h": p.h, "base": p.y1})
+    return [f["p"] for f in frases]
+
+
+def _inclinadas(pagina, todos, palavras):
+    """Chamadas ao longo de barras inclinadas. Substituem as leituras soltas que ocupavam o lugar."""
+    novas = []
+    for graus, segs in _angulos_das_barras(pagina):
+        c, s = math.cos(math.radians(graus)), math.sin(math.radians(graus))
+        for ps in _frases_giradas([p for p, _, _ in _passada(_girar(_perto(todos, segs), graus), False, {})]):
+            texto = " ".join(p.texto for p in ps)
+            if not _CHAMADA_INCLINADA.match(re.sub(r"\s", "", texto)):
+                continue
+            x0, y0 = min(p.x0 for p in ps), min(p.y0 for p in ps)
+            x1, y1 = max(p.x1 for p in ps), max(p.y1 for p in ps)
+            cantos = [(x * c - y * s, x * s + y * c) for x in (x0, x1) for y in (y0, y1)]
+            caixa = (min(x for x, _ in cantos), min(y for _, y in cantos),
+                     max(x for x, _ in cantos), max(y for _, y in cantos))
+            novas.append((texto, caixa, (graus, x0, y0, x1, y1)))
+    def dentro(p, ref):
+        graus, x0, y0, x1, y1 = ref
+        c, s = math.cos(math.radians(graus)), math.sin(math.radians(graus))
+        cx, cy = (p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2
+        x, y = cx * c + cy * s, -cx * s + cy * c
+        folga = 0.3 * (y1 - y0)
+        return x0 - folga <= x <= x1 + folga and y0 - folga <= y <= y1 + folga
+
+    # o mesmo texto lido em ângulos vizinhos: fica a leitura mais longa. Chamadas paralelas e
+    # vizinhas têm caixas retas que se cruzam: vale o retângulo girado
+    novas.sort(key=lambda n: -len(n[0]))
+    aceitas = []
+    for texto, caixa, ref in novas:
+        centro = Palavra("", *caixa)
+        if any(dentro(centro, r) for _, _, r in aceitas):
+            continue
+        aceitas.append((texto, caixa, ref))
+    if not aceitas:
+        return palavras
+
+    # onde a leitura em pé ou deitada já achou uma posição ('N14'), ela fica: a inclinação é pequena
+    aceitas = [a for a in aceitas
+               if not any(dentro(p, a[2]) and re.search(r"N\d", p.texto) for p in palavras)]
+    saida = [p for p in palavras if not any(dentro(p, ref) for _, _, ref in aceitas)]
+    saida += [Palavra(texto, *caixa, False, False, True) for texto, caixa, _ in aceitas]
+    return saida
+
+
 def ler_palavras(pagina):
     todos = simbolos(segmentos_da_pagina(pagina))
     cache = {}
@@ -284,7 +399,7 @@ def ler_palavras(pagina):
             saida.append(p)
             for c in cel:
                 grade.setdefault(c, []).append(p)
-    return saida
+    return _inclinadas(pagina, todos, saida)
 
 
 def _angulo(c):

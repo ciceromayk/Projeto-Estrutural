@@ -167,12 +167,23 @@ export async function gerarPdf({ relatorios, conjunto, tabelas, revisao, rotulos
               8, "italic", v?.estado ? [40, 40, 120] : [150, 90, 0], 3);
         // recorte só onde ajuda a achar o erro: divergência e ausência localizadas
         if (a.caixa && img && s !== "não verificável") {
-          const h = L * 0.6 * 360 / 900;
-          espaco(h + 3);
-          doc.addImage(recorte(img, r, a.caixa), "JPEG", M + 3, y, L * 0.6, h);
-          doc.setDrawColor(200);
-          doc.rect(M + 3, y, L * 0.6, h);
-          y += h + 4;
+          // com o outro lado da comparação (detalhe ou linha do quadro), os dois recortes lado a lado
+          const par = a.outra_caixa ? [[a.caixa, a.outra_legenda.endsWith("no desenho") ? "Linha no quadro de aço" : "Chamada no desenho"],
+                                         [a.outra_caixa, a.outra_legenda]] : [[a.caixa]];
+          const w = par.length > 1 ? (L - 9) / 2 : L * 0.6, h = w * 360 / 900;
+          espaco(h + (par.length > 1 ? 7 : 3));
+          par.forEach(([c, legenda], i) => {
+            const x = M + 3 + i * (w + 3);
+            if (legenda) {
+              fonte(7.5, "normal", [90, 90, 90]);
+              doc.text(latino(legenda), x, y + 3);
+            }
+            const yi = y + (legenda ? 4.5 : 0);
+            doc.addImage(recorte(img, r, c), "JPEG", x, yi, w, h);
+            doc.setDrawColor(200);
+            doc.rect(x, yi, w, h);
+          });
+          y += h + (par.length > 1 ? 4.5 : 0) + 4;
         }
         y += 1.5;
       }

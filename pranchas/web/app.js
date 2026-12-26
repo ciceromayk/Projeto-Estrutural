@@ -256,6 +256,7 @@ function desenhar() {
   $("controles").hidden = !r;
   if (r && img.getAttribute("src") !== r.imagem) { img.src = r.imagem; img.alt = `Prancha ${r.nome}`; ampliar(1); }
   $("marca").style.display = "none";
+  mostrarPar(null);
 }
 
 function controleRevisao(a) {
@@ -280,9 +281,53 @@ async function marcar(a, li) {
   document.querySelectorAll("li.foco").forEach(x => x.classList.remove("foco"));
   li.classList.add("foco");
   await $("img").decode();
-  if (zoom < 3) ampliar(3);
-  const r = relatorios[atual], k = $("img").clientWidth / r.largura;
-  const [x0, y0, x1, y1] = a.caixa, m = $("marca"), v = $("vista");
+  focar(a.caixa);
+  mostrarPar(a.outra_caixa && { caixa: a.outra_caixa, legenda: a.outra_legenda,
+                                volta: { caixa: a.caixa, legenda: lado(a) } });
+}
+
+// legenda do próprio apontamento quando ele vai para o painel
+const lado = a => a.outra_legenda?.endsWith("no desenho") ? "Linha no quadro de aço" : "Chamada no desenho";
+
+// o outro lado da comparação (detalhe do desenho ou linha do quadro) num painel ao lado
+function mostrarPar(par) {
+  const fig = $("par");
+  fig.hidden = !par;
+  if (!par) return;
+  // fora da área que rola: fica no canto da vista, qualquer que seja o trecho mostrado
+  const caixaVista = $("vista").getBoundingClientRect();
+  Object.assign(fig.style, { top: `${Math.max(caixaVista.top, 0) + 8}px`,
+                             right: `${Math.max(innerWidth - caixaVista.right, 0) + 16}px` });
+  const img = $("img"), r = relatorios[atual], k = img.naturalWidth / r.largura;
+  const tela = fig.querySelector("canvas"), g = tela.getContext("2d");
+  const [x0, y0, x1, y1] = par.caixa.map(v => v * k), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const escala = Math.max((x1 - x0 + 40 * k) / tela.width, (y1 - y0 + 30 * k) / tela.height, 160 * k / tela.width);
+  const w = tela.width * escala, h = tela.height * escala;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, tela.width, tela.height);
+  g.drawImage(img, cx - w / 2, cy - h / 2, w, h, 0, 0, tela.width, tela.height);
+  g.strokeStyle = "#1f5fbf";
+  g.lineWidth = 2;
+  g.strokeRect((x0 - (cx - w / 2)) / escala - 4, (y0 - (cy - h / 2)) / escala - 4,
+               (x1 - x0) / escala + 8, (y1 - y0) / escala + 8);
+  fig.querySelector("span").textContent = par.legenda;
+  $("trocar").onclick = () => {
+    focar(par.caixa);
+    mostrarPar({ ...par.volta, volta: { caixa: par.caixa, legenda: par.legenda } });
+  };
+}
+$("fechar-par").onclick = () => mostrarPar(null);
+
+function focar(caixa) {
+  const r = relatorios[atual], v = $("vista");
+  const [x0, y0, x1, y1] = caixa;
+  // trecho pequeno: zoom 3; detalhe grande: o zoom em que ele cabe na vista
+  const k1 = v.clientWidth / r.largura;
+  const cabe = 0.9 * Math.min(v.clientWidth / ((x1 - x0) * k1), v.clientHeight / ((y1 - y0) * k1));
+  const alvo = Math.max(1, Math.min(Math.max(zoom, 3), cabe));
+  if (Math.abs(alvo - zoom) > 0.01) ampliar(alvo);
+  const k = $("img").clientWidth / r.largura, m = $("marca");
+  m.classList.toggle("grande", (x1 - x0) * (y1 - y0) > 40000);
   Object.assign(m.style, { display: "block", left: `${x0 * k - 6}px`, top: `${y0 * k - 6}px`,
                            width: `${(x1 - x0) * k + 12}px`, height: `${(y1 - y0) * k + 12}px` });
   v.scrollTo({ left: (x0 + x1) / 2 * k - v.clientWidth / 2, top: (y0 + y1) / 2 * k - v.clientHeight / 2 });

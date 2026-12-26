@@ -10,6 +10,8 @@ class Achado:
     item: str
     detalhe: str = ""
     caixa: tuple = None   # (x0, y0, x1, y1) em pontos da página
+    outra_caixa: tuple = None   # o outro lado da comparação: o detalhe do desenho ou a linha do quadro
+    outra_legenda: str = ""
 
     def dicio(self):
         return asdict(self)

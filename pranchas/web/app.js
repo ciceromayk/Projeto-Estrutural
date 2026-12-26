@@ -58,7 +58,8 @@ async function processar() {
       const r = await motor.analisar(f, msg => { fase = msg; texto(); });
       const ja = relatorios.findIndex(x => x.nome === r.nome);
       if (ja >= 0) relatorios[ja] = r; else relatorios.push(r);
-      conjunto = await motor.conjunto(relatorios.map(({ imagem, achados, ...resto }) => resto));
+      conjunto = await motor.conjunto(relatorios.map(({ imagem, achados, proprios, ...resto }) => resto));
+      agrupar();
       desenhar();
     } catch (e) {
       falhas.push(e.name === "NotReadableError" ? `${f.name}: o arquivo mudou no disco; adicione de novo`
@@ -70,6 +71,18 @@ async function processar() {
   ocupado = false;
   estado(falhas.length ? "Falhas: " + falhas.join(" | ") : `${relatorios.length} prancha(s) analisada(s).`);
   desenhar();
+}
+
+// o problema de documentação repetido em boa parte do conjunto vira um item só, na visão geral:
+// cada prancha guarda a lista completa em "proprios" e mostra só o que é dela
+function agrupar() {
+  const fora = new Set(conjunto.flatMap(g => g.agrupa ? g.agrupa.pranchas.flatMap(n =>
+    g.agrupa.pares.map(([item, detalhe]) => `${n}\u0000${item}\u0000${detalhe}`)) : []));
+  for (const r of relatorios) {
+    r.proprios ??= r.achados;
+    r.achados = r.proprios.filter(a => !(a.grupo === "Documentação" && fora.has(`${r.nome}\u0000${a.item}\u0000${a.detalhe}`)));
+    r.resumo = Object.fromEntries(Object.keys(r.resumo).map(s => [s, contar(r.achados, s)]));
+  }
 }
 
 const contar = (achados, situacao) => achados.filter(a => a.situacao === situacao).length;

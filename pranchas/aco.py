@@ -307,10 +307,12 @@ def _linha_seguinte(f, c):
     """'C=112' na linha seguinte, alinhado pelo começo da chamada: com linhas de tamanhos diferentes,
     os centros se afastam. Em pé (de baixo para cima), o começo é a ponta de baixo e a linha seguinte
     fica à direita."""
+    h, hc = (f.x1 - f.x0, c.x1 - c.x0) if f.vertical else (f.h, c.h)
+    if not 0.6 <= hc / max(h, 0.1) <= 1.6:   # linhas da mesma chamada têm a mesma altura de letra
+        return False
     if f.vertical:
-        h = f.x1 - f.x0
         return abs(c.y1 - f.y1) <= 1.5 * h and 0 < c.x0 - f.x0 <= 2.5 * h
-    return abs(c.x0 - f.x0) <= 1.5 * f.h and 0 < c.y0 - f.y0 <= 2.5 * f.h
+    return abs(c.x0 - f.x0) <= 1.5 * h and 0 < c.y0 - f.y0 <= 2.5 * h
 
 
 def _comprimento_abaixo(f, frases):

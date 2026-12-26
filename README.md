@@ -86,9 +86,10 @@ de registro profissional e outros problemas de carimbo contam como **ausência d
 - Usa o texto do PDF quando ele existe. O que foi plotado como traços é reconhecido pelo formato
   (`pranchas/glifos.json`). Uma linha de desenho
   encostada num número pode impedir a leitura. Todo "divergente" deve ser confirmado na prancha.
-- Nos traços, letras minúsculas não são reconhecidas: nomes de grupo como "Arm. negativas das lajes"
-  saem ilegíveis. Nesse caso cada chamada vai para o grupo que tem a mesma posição, bitola e
-  comprimento. Também não é lido texto inclinado plotado em traços.
+- Nos traços, as minúsculas são lidas como a maiúscula de mesmo formato ("Arm. positivas" sai
+  "ARM. POSITIVAS"). O "l" sai como "I" e algumas letras raras ainda não estão no dicionário; um nome de
+  grupo que fique ilegível aparece como "Grupo N do quadro", e cada chamada vai para o grupo que tem a
+  mesma posição, bitola e comprimento. Texto inclinado plotado em traços não é lido.
 - Em prancha lida só pelos traços, a quantidade que fica abaixo do quadro sai como "não verificável"
   quando há uma chamada da mesma posição lida só em parte (o "x" miúdo de "2x17", por exemplo).
 - Linhas de comprimento variável ("-VAR-") entram só na soma do resumo.

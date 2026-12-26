@@ -29,7 +29,9 @@ def unir(palavras, vao=2.2):
         frases = []
         for a0, a1, b0, b1, p in ref:
             h = b1 - b0
-            sinal = len(p.texto) == 1 and not p.texto.isalnum()   # 'Ø', '.', '-': altura própria
+            # 'Ø', '.', '-' têm altura própria; e lida dos traços a altura é a da tinta, que varia de palavra
+            # para palavra ('=' baixo, 'Ø' alto): a medida só vale para o texto do arquivo, com a altura da fonte
+            sinal = (len(p.texto) == 1 and not p.texto.isalnum()) or not p.do_arquivo
             for f in reversed(frases):
                 m = max(h, f["h"])
                 # rótulo grande de laje ou peça ('L4', 'L1A') passando por cima de uma chamada não entra nela

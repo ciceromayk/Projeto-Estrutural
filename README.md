@@ -89,7 +89,11 @@ de registro profissional e outros problemas de carimbo contam como **ausência d
 - Nos traços, as minúsculas são lidas como a maiúscula de mesmo formato ("Arm. positivas" sai
   "ARM. POSITIVAS"). O "l" sai como "I" e algumas letras raras ainda não estão no dicionário; um nome de
   grupo que fique ilegível aparece como "Grupo N do quadro", e cada chamada vai para o grupo que tem a
-  mesma posição, bitola e comprimento. Texto inclinado plotado em traços não é lido.
+  mesma posição, bitola e comprimento.
+- Texto inclinado plotado em traços só é lido quando é uma chamada de armadura completa escrita ao
+  longo de uma barra inclinada ("13 N5 Ø 16 C=345"). Outros textos inclinados não são lidos.
+- Chamada agrupada de escada ("14 N4 N5 N10 C/10") confere só a quantidade de cada posição: ela não
+  traz bitola nem comprimento. Quando a posição tem também uma chamada completa, vale a completa.
 - Em prancha lida só pelos traços, a quantidade que fica abaixo do quadro sai como "não verificável"
   quando há uma chamada da mesma posição lida só em parte (o "x" miúdo de "2x17", por exemplo).
 - Linhas de comprimento variável ("-VAR-") entram só na soma do resumo.

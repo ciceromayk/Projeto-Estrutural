@@ -1,5 +1,6 @@
 """Testes com dados fictícios: nenhuma prancha de cliente entra no repositório."""
 import json
+import math
 import re
 import unittest
 from pathlib import Path
@@ -35,6 +36,13 @@ class Pagina:
                     self.lines.append({"linewidth": 0.24, "pts": [(x + x0 * k, y + altura + (y0 - base) * k),
                                                                   (x + x1 * k, y + altura + (y1 - base) * k)]})
             x += altura
+
+
+def girar(pagina, graus, cx, cy):
+    """Gira tudo o que já foi desenhado na página em torno de (cx, cy); graus positivos descem à direita."""
+    c, s = math.cos(math.radians(graus)), math.sin(math.radians(graus))
+    for obj in pagina.lines:
+        obj["pts"] = [(cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c) for x, y in obj["pts"]]
 
 
 def palavra(texto, x, y, h=6.0):
@@ -89,6 +97,21 @@ class TestLeitor(unittest.TestCase):
                  (simbolo(110.4, 64.6, 67.9), "S")]
         linhas = texto._linhas(itens)
         self.assertEqual([texto._montar(l)[0] for l in linhas], ["POS"])
+
+    def test_chamada_ao_longo_de_barra_inclinada(self):
+        pagina = Pagina()
+        pagina.escrever("12 N4 Ø 8 C=625", 100, 100)
+        # a barra: linha longa na mesma direção do texto
+        pagina.lines.append({"linewidth": 0.5, "pts": [(60, 110), (1000, 110)]})
+        girar(pagina, -20, 100, 100)
+        lidas = [p for p in ler_palavras(pagina) if p.inclinada]
+        self.assertEqual([chave(p.texto) for p in lidas], [chave("12 N4 Ø 8 C=625")])
+
+    def test_frase_com_base_que_sobe_aos_poucos(self):
+        # cada palavra 0,8 acima da anterior: a frase segue a barra, não a primeira palavra
+        ps = [Palavra(t, x, 100 - 0.8 * i, x + 3.5 * len(t), 104 - 0.8 * i)
+              for i, (t, x) in enumerate((("12", 100), ("N11", 109), ("Ø", 124), ("16", 130), ("C=655", 140)))]
+        self.assertEqual([f.texto for f in Folha("x.pdf", 2000, 1000, ps).frases], ["12 N11 Ø 16 C=655"])
 
     def test_palavra_minuscula_sem_espacos_falsos(self):
         def simbolo(x):
@@ -155,6 +178,14 @@ class TestNorcalc(unittest.TestCase):
         achados = aco.conferir_desenho(f, aco.ler_quadro(f))
         self.assertEqual(divergencias(achados), [])
         self.assertTrue(any(a.item.startswith("2 posições conferem") for a in achados))
+
+    def test_chamada_agrupada_confere_so_quantidade(self):
+        # escada: '20 N1 N2 C/10' diz 20 barras de cada posição, sem bitola nem comprimento
+        f = self.folha([palavra("20 N1 N2 C/10", 100, 200)], do_arquivo=False)
+        achados = aco.conferir_desenho(f, aco.ler_quadro(f))
+        self.assertTrue(any(a.item == "1 posições conferem só em quantidade" for a in achados))
+        self.assertEqual([a.detalhe for a in divergencias(achados)],
+                         ["quantidade no desenho 20, no quadro 4 (chamada agrupada: “20 N1 N2 C/10”)"])
 
     def test_posicao_que_nao_aparece_no_detalhe(self):
         chamadas = [palavra("N1 20 Ø 10 C=350", 100, 200)]

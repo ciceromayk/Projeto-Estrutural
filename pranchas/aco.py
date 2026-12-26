@@ -242,6 +242,7 @@ class Chamada:
     comp: int
     frase: object
     duvidosa: bool = False   # há falha de leitura dentro do comprimento
+    agrupada: bool = False   # '14 N4 N5 N10 C/10': só quantidade, sem bitola nem comprimento
 
 
 def _no_desenho(p, q):
@@ -285,7 +286,19 @@ def chamadas(folha, q):
                 saida.append(Chamada(int(m.group(3)), int(m.group(1) or 1) * int(m.group(2)),
                                      _bitola(m.group(4)), _comp(comp), f,
                                      bool(re.search(r"C=(\s+\d|\d+\s\d|\d+\.\d)", f.texto))))
+    # escadas: várias posições numa chamada só, com a quantidade de cada uma e o espaçamento
+    completas = {c.pos for c in saida}
+    for f in fora:
+        m = AGRUPADA.match(_k(f))
+        if not m:
+            continue
+        for pos in map(int, re.findall(r"N(\d+)", m.group(2))):
+            if pos not in completas:
+                saida.append(Chamada(pos, int(m.group(1)), None, None, f, agrupada=True))
     return saida
+
+
+AGRUPADA = re.compile(r"^(\d+)((?:N\d+){2,})C/\d+$")
 
 
 def _comprimento_abaixo(f, frases):
@@ -512,6 +525,18 @@ def _pedaco_nao_lido(folha, l, chamadas_do_grupo, todas):
     return None
 
 
+def _agrupadas_pelo_conteudo(q, ch, por_grupo):
+    """Chamada agrupada sem dono vai para o único grupo que tem todas as posições que ela cita."""
+    com_dono = {id(c) for lista in por_grupo.values() for c in lista}
+    for c in ch:
+        if not c.agrupada or id(c) in com_dono:
+            continue
+        citadas = set(map(int, re.findall(r"N(\d+)", _k(c.frase))))
+        destinos = [i for i, g in enumerate(q.grupos) if citadas <= {l.pos for l in g.linhas}]
+        if len(destinos) == 1:
+            por_grupo.setdefault(destinos[0], []).append(c)
+
+
 def _realocar(q, por_grupo):
     """Detalhes à parte ('Det. F601') podem ficar mais perto do título vizinho.
 
@@ -549,7 +574,8 @@ def conferir_desenho(folha, q, dados=None):
     if not chamadas(folha, q):
         return [Achado("Desenho × quadro", NAO_VERIFICAVEL, "Nenhuma chamada de armadura lida no desenho")]
     ch_todas, por_grupo, saida = _distribuir(folha, q)
-    certos = 0
+    _agrupadas_pelo_conteudo(q, ch_todas, por_grupo)
+    certos = so_quant = 0
     for i, g in enumerate(q.grupos):
         if i not in por_grupo:
             saida.append(Achado("Desenho × quadro", NAO_VERIFICAVEL, f"Sem título no desenho para “{g.rotulo}”",
@@ -585,6 +611,16 @@ def conferir_desenho(folha, q, dados=None):
                                     caixa(*[c.frase for c in cs])))
                 continue
             erro = []
+            if all(c.agrupada for c in cs):
+                qd = sum(c.quant for c in cs)
+                if qd * mult == l.quant:
+                    so_quant += 1
+                else:
+                    vezes = f" × {mult} repetições = {qd * mult}" if mult > 1 else ""
+                    saida.append(Achado("Desenho × quadro", DIVERGENTE, item,
+                                        f"quantidade no desenho {qd}{vezes}, no quadro {l.quant} (chamada agrupada: “{cs[0].frase.texto}”)",
+                                        caixa(*[c.frase for c in cs])))
+                continue
             bit = sorted({c.bitola for c in cs})
             if bit != [l.bitola]:
                 erro.append(f"bitola no desenho {'/'.join(f'{b:g}' for b in bit)}, no quadro {l.bitola:g}")
@@ -613,10 +649,15 @@ def conferir_desenho(folha, q, dados=None):
             else:
                 certos += 1
         for pos, cs in desenho.items():
+            if all(c.agrupada for c in cs):
+                continue   # chamada agrupada sem bitola: não basta para dizer que a posição falta no quadro
             saida.append(Achado("Desenho × quadro", DIVERGENTE, f"{g.rotulo} N{pos} está no desenho e falta no quadro",
                                 cs[0].frase.texto, caixa(cs[0].frase)))
     if dados is not None:
         dados["armadura"] = {"certas": certos, "total": sum(len(g.linhas) for g in q.grupos)}
     if certos:
         saida.append(Achado("Desenho × quadro", CONFORME, f"{certos} posições conferem em bitola, quantidade e comprimento"))
+    if so_quant:
+        saida.append(Achado("Desenho × quadro", CONFORME, f"{so_quant} posições conferem só em quantidade",
+                            "chamadas agrupadas ('14 N4 N5 N10 C/10') não indicam bitola nem comprimento"))
     return saida

@@ -126,6 +126,9 @@ class TestLeitor(unittest.TestCase):
         ps = [arq("22/08/2025", 100, 91.6, 155, 100), arq("EMISSAO", 160, 93.2, 198, 100),
               arq("INICIAL", 206, 94.4, 242, 100)]
         self.assertEqual([f.texto for f in Folha("x.pdf", 2000, 1000, ps).frases], ["22/08/2025 EMISSAO INICIAL"])
+        # 'N3' e '4' encostados no texto do arquivo são a marca 'N34' da barra
+        ps = [arq("N3", 100, 93, 114, 100), arq("4", 114, 93, 118, 100), arq("10", 122, 93, 130, 100)]
+        self.assertEqual([f.texto for f in Folha("x.pdf", 2000, 1000, ps).frases], ["N34 10"])
         # lido dos traços, a altura é a da tinta e não separa as palavras
         ps = [Palavra("N3", 100, 93, 114, 100), Palavra("L", 130, 90, 136, 100)]
         self.assertEqual([f.texto for f in Folha("x.pdf", 2000, 1000, ps).frases], ["N3 L"])

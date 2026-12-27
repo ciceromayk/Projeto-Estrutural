@@ -549,14 +549,17 @@ def _pelo_conteudo(q, ch, por_grupo):
     return sobrou
 
 
-def _citada(folha, pos, chamadas_do_grupo):
-    """Se 'N<pos>' aparece em algum texto da região do detalhe, mesmo sem chamada completa."""
+def _citada(folha, pos, chamadas_do_grupo, q=None):
+    """Se 'N<pos>' aparece em algum texto da região do detalhe, mesmo sem chamada completa.
+    Com um grupo só no quadro, a região é o desenho todo: na laje a barra é marcada só com 'N34', e as
+    poucas chamadas completas não dizem onde fica o detalhe."""
     fr = [c.frase for c in chamadas_do_grupo]
     x0, y0 = min(f.x0 for f in fr) - 40, min(f.y0 for f in fr) - 40
     x1, y1 = max(f.x1 for f in fr) + 40, max(f.y1 for f in fr) + 40
+    todo = q is not None and len(q.grupos) == 1
     r = re.compile(rf"(?<![A-Z\d])N\s*{pos}(?!\d)")
-    return any(x0 <= p.cx <= x1 and y0 <= p.cy <= y1 and r.search(p.texto.upper())
-               for p in folha.palavras + folha.frases)
+    return any((_no_desenho(p, q) if todo else x0 <= p.cx <= x1 and y0 <= p.cy <= y1)
+               and r.search(p.texto.upper()) for p in folha.palavras + folha.frases)
 
 
 def _pedaco_nao_lido(folha, l, chamadas_do_grupo, todas):
@@ -653,7 +656,7 @@ def conferir_desenho(folha, q, dados=None):
             item = f"{g.rotulo} N{l.pos}"
             cs = desenho.pop(l.pos, None)
             if not cs:
-                if folha.com_texto and por_grupo[i] and not _citada(folha, l.pos, por_grupo[i]):
+                if folha.com_texto and por_grupo[i] and not _citada(folha, l.pos, por_grupo[i], q):
                     saida.append(Achado("Desenho × quadro", DIVERGENTE, f"{item} está no quadro e falta no desenho",
                                         f"{l.quant} Ø{l.bitola:g} C={'VAR' if l.unit is None else l.unit} no quadro; N{l.pos} não aparece no detalhe",
                                         l.caixa, **no_desenho))

@@ -113,6 +113,26 @@ class TestLeitor(unittest.TestCase):
               for i, (t, x) in enumerate((("12", 100), ("N11", 109), ("Ø", 124), ("16", 130), ("C=655", 140)))]
         self.assertEqual([f.texto for f in Folha("x.pdf", 2000, 1000, ps).frases], ["12 N11 Ø 16 C=655"])
 
+    def test_rotulo_grande_de_laje_nao_entra_na_chamada(self):
+        def arq(*a):   # texto do arquivo, com a altura da fonte
+            return Palavra(*a, do_arquivo=True)
+        # 'L4' (letra 10) cruza a chamada (letra 7) na mesma base; a chamada fica inteira e o rótulo à parte
+        ps = [arq("N3", 100, 93, 114, 100), arq("8", 118, 93, 123, 100), arq("Ø", 126, 94, 131, 99),
+              arq("L", 130, 90, 136, 100), arq("4", 137, 90, 143, 100),
+              arq("6.3", 134, 93, 150, 100), arq("C=579", 154, 93, 184, 100)]
+        frases = sorted(f.texto for f in Folha("x.pdf", 2000, 1000, ps).frases)
+        self.assertEqual(frases, ["L 4", "N3 8 Ø 6.3 C=579"])
+        # no carimbo a letra muda aos poucos: '22/08/2025 EMISSAO INICIAL' é uma linha só
+        ps = [arq("22/08/2025", 100, 91.6, 155, 100), arq("EMISSAO", 160, 93.2, 198, 100),
+              arq("INICIAL", 206, 94.4, 242, 100)]
+        self.assertEqual([f.texto for f in Folha("x.pdf", 2000, 1000, ps).frases], ["22/08/2025 EMISSAO INICIAL"])
+        # 'N3' e '4' encostados no texto do arquivo são a marca 'N34' da barra
+        ps = [arq("N3", 100, 93, 114, 100), arq("4", 114, 93, 118, 100), arq("10", 122, 93, 130, 100)]
+        self.assertEqual([f.texto for f in Folha("x.pdf", 2000, 1000, ps).frases], ["N34 10"])
+        # lido dos traços, a altura é a da tinta e não separa as palavras
+        ps = [Palavra("N3", 100, 93, 114, 100), Palavra("L", 130, 90, 136, 100)]
+        self.assertEqual([f.texto for f in Folha("x.pdf", 2000, 1000, ps).frases], ["N3 L"])
+
     def test_palavra_minuscula_sem_espacos_falsos(self):
         def simbolo(x):
             return texto.Simbolo(x, 64.6, x + 2.6, 67.9, 0.2, np.array([(x, 64.6, x + 2.6, 67.9)]))
@@ -388,6 +408,15 @@ class TestProtensao(unittest.TestCase):
         self.assertEqual((linha["cabo"], linha["quantidade_planta"], linha["quantidade"], linha["situacao"]),
                          ("C1", 2, 3, "divergente"))
 
+
+    def test_linha_do_quadro_nao_lida_nao_vira_cabo_da_planta(self):
+        # 'C2' na coluna dos nomes, numa linha que não foi lida, não é rótulo de cabo na planta
+        ps = [palavra("C2", 100, 100, 8), palavra("C3", 130, 100, 8), palavra("C1 2 Ø 12.7 3 10.0 60.0 6 6", 100, 300),
+              palavra("RESUMO DE PROTENSAO", 100, 400), palavra("2 Ø 12.7 60.0 0.890 53 55 6 6", 100, 430),
+              palavra("C1", 900, 300, 9)] + [palavra("NOTA", 900, 400 + 10 * i) for i in range(6)]
+        achados = protensao.conferir(Folha("525-EXEMPLO-PRT-R00.PDF", 3370, 2384, ps))
+        self.assertFalse([a.item for a in achados if "falta no quadro" in a.item])
+        self.assertNotIn("Cabos do quadro não localizados na planta", [a.item for a in achados])
 
 class TestDocumentacao(unittest.TestCase):
     def test_item_obrigatorio_ausente(self):

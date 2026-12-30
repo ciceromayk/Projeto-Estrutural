@@ -409,6 +409,15 @@ class TestProtensao(unittest.TestCase):
                          ("C1", 2, 3, "divergente"))
 
 
+    def test_linha_do_quadro_nao_lida_nao_vira_cabo_da_planta(self):
+        # 'C2' na coluna dos nomes, numa linha que não foi lida, não é rótulo de cabo na planta
+        ps = [palavra("C2", 100, 100, 8), palavra("C3", 130, 100, 8), palavra("C1 2 Ø 12.7 3 10.0 60.0 6 6", 100, 300),
+              palavra("RESUMO DE PROTENSAO", 100, 400), palavra("2 Ø 12.7 60.0 0.890 53 55 6 6", 100, 430),
+              palavra("C1", 900, 300, 9)] + [palavra("NOTA", 900, 400 + 10 * i) for i in range(6)]
+        achados = protensao.conferir(Folha("525-EXEMPLO-PRT-R00.PDF", 3370, 2384, ps))
+        self.assertFalse([a.item for a in achados if "falta no quadro" in a.item])
+        self.assertNotIn("Cabos do quadro não localizados na planta", [a.item for a in achados])
+
 class TestDocumentacao(unittest.TestCase):
     def test_item_obrigatorio_ausente(self):
         folha = Folha("118-EXEMPLO-FORMA-R01.PDF", 3370, 2384, [palavra("CLIENTE:", 3000, 2000)])

@@ -96,10 +96,11 @@ def conferir(folha, dados=None):
         caixas = [v[6] for v in cabos.values()] + [v[6] for v in resumo.values()]
         tx0, ty0 = min(c[0] for c in caixas) - 20, min(c[1] for c in caixas) - 80
         tx1, ty1 = max(c[2] for c in caixas) + 20, max(c[3] for c in caixas) + 20
+        # o quadro continua nas linhas que não foram lidas: a faixa dele, de cima a baixo, não é planta
         for p in folha.palavras:
             t = p.texto.strip()
             if (re.fullmatch(r"C\d+", t) and grossura(p) > 1.3 * tipico
-                    and not (tx0 < p.cx < tx1 and ty0 < p.cy < ty1)):
+                    and not (tx0 < p.cx < tx1 and (ty0 < p.cy < ty1 or not p.vertical))):
                 planta.setdefault(int(t[1:]), []).append((1, None, p))
     certos, ausentes, lista = 0, [], []
     for c, (n, q, unit, total, a, p, cx) in sorted(cabos.items()):

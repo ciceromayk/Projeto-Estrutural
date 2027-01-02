@@ -57,7 +57,8 @@ outro: a linha do quadro e o detalhe do desenho onde a posição deveria estar, 
 a linha do quadro. Clicar no painel troca os dois. No relatório PDF, os dois recortes saem lado a lado.
 
 Cada apontamento pode ser marcado como erro confirmado, alarme falso ou corrigido, com uma observação
-(guardada no navegador). O botão **Relatório PDF** monta, no próprio navegador, um PDF com o resumo por
+(guardada no navegador). A marcação vale para aqueles valores: se a prancha for reenviada e os valores
+mudarem, o apontamento volta a ficar pendente e a marcação anterior aparece só como lembrete. O botão **Relatório PDF** monta, no próprio navegador, um PDF com o resumo por
 prancha, as tabelas de quantitativos, a comparação entre pranchas e cada divergência ou ausência de
 informação com um recorte da prancha marcado e o estado da revisão. Os marcados como alarme falso
 aparecem numa lista à parte.
@@ -76,7 +77,11 @@ aparecem numa lista à parte.
 Cada item sai como **conforme**, **divergente**, **ausente** ou **não verificável**.
 **Divergente** é só valor que não bate (armadura, cabos, resumos e concreto). Erros de digitação, falta
 de registro profissional e outros problemas de carimbo contam como **ausência de informação**.
-"Não verificável" significa que o leitor não conseguiu comparar — confira manualmente.
+"Não verificável" significa que o leitor não conseguiu comparar — confira manualmente. É o que sai também
+quando uma linha do quadro ou do resumo não foi lida e a falta dela pode explicar a diferença.
+
+O comprimento de cada posição tem de ser igual ao do quadro, sem tolerância. Só quando a posição tem trechos
+de comprimentos diferentes vale a média (até 1 cm de arredondamento), e o resultado lista essas posições.
 
 ## Concreto e conjunto
 
@@ -90,6 +95,8 @@ de registro profissional e outros problemas de carimbo contam como **ausência d
 
 ## Limitações
 
+- Num PDF com várias páginas, cada página é conferida como uma prancha ("arquivo.pdf (pág. 2)"). Da segunda
+  em diante, o número e a revisão do nome do arquivo não são comparados com o carimbo.
 - PDF vetorial, DWG ou DXF do TQS. Prancha escaneada ou de outro software não é lida.
 - DWG e DXF precisam ter a folha montada no espaço do modelo, em escala de papel. No computador, o
   DWG exige o LibreDWG (`dwg2dxf`); no site, a conversão usa `@mlightcad/libredwg-web` (GPL-3.0),

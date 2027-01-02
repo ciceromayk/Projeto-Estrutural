@@ -63,7 +63,8 @@ def unir(palavras, vao=2.2):
 
 
 class Folha:
-    def __init__(self, nome, largura, altura, palavras):
+    def __init__(self, nome, largura, altura, palavras, pagina=1):
+        self.pagina = pagina   # da segunda em diante, número e revisão no nome do arquivo são de outra prancha
         self.nome, self.largura, self.altura = nome, largura, altura
         # com texto no arquivo, não achar um rótulo é ausência; lido dos traços, pode ser falha de leitura
         self.com_texto = sum(p.do_arquivo for p in palavras) > 0.5 * max(len(palavras), 1)

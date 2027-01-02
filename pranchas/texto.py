@@ -496,10 +496,15 @@ def combinar(do_arquivo, dos_tracos):
     return do_arquivo + extras
 
 
-def abrir(caminho):
-    """(largura, altura, palavras) da primeira página."""
+def contar_paginas(caminho):
     with pdfplumber.open(caminho) as pdf:
-        pagina = pdf.pages[0]
+        return len(pdf.pages)
+
+
+def abrir(caminho, numero=1):
+    """(largura, altura, palavras) da página."""
+    with pdfplumber.open(caminho) as pdf:
+        pagina = pdf.pages[numero - 1]
         palavras = ler_palavras(pagina)
         if len(pagina.chars) > 500:
             palavras = combinar(_texto_do_arquivo(pagina), palavras)

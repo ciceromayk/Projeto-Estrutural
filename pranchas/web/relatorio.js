@@ -1,3 +1,5 @@
+import { curto } from "./revisoes.js";
+
 // relatório em PDF montado no navegador (jsPDF): nada sai do computador
 const JSPDF = "https://cdn.jsdelivr.net/npm/jspdf@4.2.1/+esm";
 const AVISO = "Estimativas técnicas de conferência documental. Não avaliam a solução estrutural e exigem " +
@@ -10,9 +12,6 @@ const TITULOS = { "divergente": "Divergências", "ausente": "Ausência de inform
 // as fontes-padrão do PDF só têm o alfabeto latino (WinAnsi): troca o que ficaria como '?'
 const latino = t => String(t ?? "").replace(/≠/g, "<>").replace(/[→⇒]/g, "->").replace(/−/g, "-")
   .replace(/≥/g, ">=").replace(/≤/g, "<=").replace(/[^\x00-\xff\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192\u02c6\u02dc\u2013\u2014\u2018-\u201a\u201c-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]/g, "?");
-
-// '725-IDGP-EST-…' vira '725' nas tabelas; o nome inteiro está no resumo por prancha
-const curto = nome => /^\d{3}-/.test(nome) ? nome.split("-")[0] : nome;
 
 async function carregar(src) {
   const img = new Image();

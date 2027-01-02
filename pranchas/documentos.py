@@ -96,7 +96,7 @@ def valores_de_projeto(folha):
 
 def _revisao(folha):
     saida = []
-    no_nome = re.search(r"-(R\d\d)(?![\dA-Z])", folha.nome.upper())
+    no_nome = re.search(r"-(R\d\d)(?![\dA-Z])", folha.nome.upper()) if folha.pagina == 1 else None
     carimbo = _no_carimbo(folha)
     linhas = {}
     # há quadros que numeram a revisão como 'R01' e outros só como '01', sob o rótulo 'REV.'
@@ -208,7 +208,7 @@ def conferir(folha):
                                 " e ".join(sorted(por_ano)), caixa(*list(por_ano.values())[:1])))
 
     numero = re.match(r"(?:.*?[-_])??(\d{3})-", folha.nome)
-    if numero:
+    if numero and folha.pagina == 1:
         grandes = [p for p in _no_carimbo(folha) if p.h > 10 and p.cy > folha.altura * 0.9
                    and re.fullmatch(r"0?\d{3}", p.texto.replace(" ", ""))]
         if grandes:

@@ -2,6 +2,9 @@
 import json
 import math
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -497,6 +500,172 @@ class TestDocumentacao(unittest.TestCase):
                       [palavra("R01", 2900, 1900), palavra("10/01/2026", 2990, 1900)])
         itens = {a.item for a in divergencias(documentos.conferir(folha))}
         self.assertIn("Revisão do arquivo × quadro de revisões", itens)
+
+
+class TestLinhaNaoLida(unittest.TestCase):
+    """Falha de leitura no quadro não pode virar 'divergente'."""
+
+    def folha(self, linha=("50A", "2", "10", "", "200", "800"), resumo_m="78", kg="48", chamada="4 N2 Ø 10 C=200"):
+        ps = [p for p in folha_de_armacao().palavras if p.texto not in ("70", "43") and not p.texto.startswith("PESO")]
+        ps += [palavra(resumo_m, 2180, 150), palavra(kg, 2275, 150), palavra(f"PESO TOTAL 50A = {kg} KGF", 2000, 170)]
+        ps += [palavra(t, x, 95) for t, x in zip(linha, (2000, 2062, 2100, 2174, 2215, 2275)) if t]
+        return Folha("310-EXEMPLO-ARM-R00.PDF", 2384, 1684, ps + [palavra(chamada, 100, 230)])
+
+    def situacoes(self, folha):
+        return {a.item: a.situacao for a in conferir(folha)}
+
+    def test_linha_sem_quantidade(self):
+        s = self.situacoes(self.folha())
+        self.assertEqual(s["CA-50A Ø10"], "não verificável")
+        self.assertEqual(s["P101 N2: linha do quadro não lida"], "não verificável")
+        self.assertNotIn("divergente", s.values())
+
+    def test_linha_sem_o_tipo_do_aco(self):
+        s = self.situacoes(self.folha(("", "2", "10", "4", "200", "800")))
+        self.assertEqual(s["Linha não lida por completo"], "não verificável")
+        self.assertNotIn("divergente", s.values())
+
+    def test_linha_nao_lida_nao_esconde_erro_de_outra_coisa(self):
+        # a linha não lida é Ø 8 e N2: não explica soma a menos no Ø 10 nem o N3 do desenho
+        s = self.situacoes(self.folha(("50A", "2", "8", "", "200", "800"), chamada="4 N3 Ø 10 C=200"))
+        self.assertEqual(s["CA-50A Ø10"], "divergente")
+        self.assertEqual(s["P101 N3 está no desenho e falta no quadro"], "divergente")
+        # soma a mais também não se explica por linha que falta
+        self.assertEqual(self.situacoes(self.folha(resumo_m="60", kg="37"))["CA-50A Ø10"], "divergente")
+
+    def test_linha_do_resumo_nao_lida(self):
+        ps = [p for p in folha_de_armacao().palavras if p.texto != "70"]
+        s = self.situacoes(Folha("310-EXEMPLO-ARM-R00.PDF", 2384, 1684, ps))
+        self.assertEqual(s, {k: v for k, v in s.items() if v != "divergente"})
+
+    def protensao(self, c2, extras=()):
+        ps = [palavra("C1 2 Ø 12.7 3 10.0 60.0 6 6", 100, 100), palavra(c2, 100, 112),
+              palavra("RESUMO DE PROTENSAO", 100, 200), palavra("2 Ø 12.7 100.0 0.890 89 93 10 10", 100, 230),
+              palavra("3XC1 (3X2Ø)", 900, 300), palavra("2XC2 (2X2Ø)", 900, 400), *extras]
+        return {a.item: a.situacao for a in protensao.conferir(Folha("525-EXEMPLO-PRT-R00.PDF", 3370, 2384, ps))}
+
+    def test_cabo_nao_lido(self):
+        s = self.protensao("C2 2 Ø 12.7 ? 10.0 40.0 4 4")
+        self.assertEqual(s["Resumo de protensão 2 Ø12.7"], "não verificável")
+        self.assertNotIn("divergente", s.values())
+
+    def test_classe_de_concreto_nao_e_cabo_nao_lido(self):
+        s = self.protensao("C40 A/C = 0.45 ECI = 32 GPA 28 DIAS")
+        self.assertEqual(s["Resumo de protensão 2 Ø12.7"], "divergente")
+        self.assertEqual(s["C2 está na planta e falta no quadro"], "divergente")
+
+
+class TestBitolaEComprimento(unittest.TestCase):
+    def test_ca60_de_4_2(self):
+        troca = {"20 N1 Ø 10 C=350": "20 N1 Ø 4.2 C=350", "10": "4.2", "50A": "60A", "43": "8",
+                 "PESO TOTAL 50A = 43 KGF": "PESO TOTAL 60A = 8 KGF"}
+        ps = [palavra(troca.get(p.texto, p.texto), p.x0, p.y0, p.h) for p in folha_de_armacao().palavras]
+        achados = conferir(Folha("310-EXEMPLO-ARM-R00.PDF", 2384, 1684, ps))
+        self.assertEqual({a.situacao for a in achados}, {"conforme"})
+        # sem o 'Ø', '42' continua sendo parte do número da posição
+        self.assertIsNone(aco.CHAMADA.search("20N142C=350"))
+
+    def com_chamadas(self, *textos):
+        ps = [p for p in folha_de_armacao().palavras if "C=350" not in p.texto]
+        return conferir(Folha("310-EXEMPLO-ARM-R00.PDF", 2384, 1684,
+                              ps + [palavra(t, 100, 200 + 30 * i) for i, t in enumerate(textos)]))
+
+    def test_um_centimetro_a_menos_diverge(self):
+        a, = divergencias(self.com_chamadas("20 N1 Ø 10 C=349"))
+        self.assertIn("349 cm, no quadro 350 cm", a.detalhe)
+
+    def test_media_dos_trechos_confere_e_e_informada(self):
+        achados = self.com_chamadas("10 N1 Ø 10 C=340", "10 N1 Ø 10 C=360")
+        self.assertEqual(divergencias(achados), [])
+        self.assertTrue(any("comprimento médio" in a.detalhe and "340/360" in a.detalhe for a in achados))
+
+
+def pdf(paginas):
+    """PDF mínimo com os traços de cada Pagina."""
+    n, objetos = len(paginas), []
+    objetos.append(b"<</Type/Catalog/Pages 2 0 R>>")
+    objetos.append(f"<</Type/Pages/Count {n}/Kids[{' '.join(f'{3 + 2 * i} 0 R' for i in range(n))}]>>".encode())
+    for i, p in enumerate(paginas):
+        tracos = "0.24 w\n" + "".join("{:.3f} {:.3f} m {:.3f} {:.3f} l S\n".format(a[0], 800 - a[1], b[0], 800 - b[1])
+                                      for a, b in (t["pts"] for t in p.lines))
+        objetos.append(f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 1200 800]/Resources<<>>/Contents {4 + 2 * i} 0 R>>".encode())
+        objetos.append(f"<</Length {len(tracos)}>>stream\n{tracos}\nendstream".encode())
+    corpo, inicio = b"%PDF-1.4\n", []
+    for i, o in enumerate(objetos, 1):
+        inicio.append(len(corpo))
+        corpo += f"{i} 0 obj".encode() + o + b"\nendobj\n"
+    xref = len(corpo)
+    corpo += f"xref\n0 {len(objetos) + 1}\n0000000000 65535 f \n".encode()
+    corpo += b"".join(f"{i:010d} 00000 n \n".encode() for i in inicio)
+    return corpo + f"trailer<</Size {len(objetos) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF".encode()
+
+
+def prancha_desenhada(quant):
+    p = Pagina()
+    for i in range(60):
+        p.escrever("N0TA", 20 + 60 * (i % 10), 500 + 20 * (i // 10))
+    p.escrever("P101", 20, 40, 17)
+    p.escrever(f"{quant} N1 Ø 10 C=350", 20, 120)
+    return p
+
+
+class TestVariasPaginas(unittest.TestCase):
+    def test_cada_pagina_e_uma_prancha(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = Path(pasta) / "310-EXEMPLO-ARM-R00.pdf"
+            caminho.write_bytes(pdf([prancha_desenhada(20), Pagina(), prancha_desenhada(18)]))
+            self.assertEqual(analise.paginas(caminho), 3)
+            r = analise.analisar(caminho, None, 3, 3)
+            self.assertEqual(r["nome"], "310-EXEMPLO-ARM-R00.pdf (pág. 3)")
+            self.assertEqual(r["tipo"], "armação")
+            with self.assertRaises(ValueError):   # página em branco
+                analise.analisar(caminho, None, 2, 3)
+            self.assertEqual(analise.analisar(caminho)["nome"], "310-EXEMPLO-ARM-R00.pdf")
+            self.assertIn("18", " ".join(p.texto for p in texto.abrir(caminho, 3)[2]))
+
+    def test_numero_e_revisao_do_arquivo_valem_so_na_primeira(self):
+        ps = [palavra("R01", 2900, 1900), palavra("10/01/2026", 2990, 1900), palavra("119", 3200, 2300, 20)]
+        for pagina, esperado in ((1, 2), (2, 0)):
+            itens = [a.item for a in documentos.conferir(Folha("118-EXEMPLO-FORMA-R02.PDF", 3370, 2384, ps, pagina))]
+            self.assertEqual(sum("arquivo" in i for i in itens), esperado, itens)
+
+
+@unittest.skipUnless(shutil.which("node"), "precisa do Node.js")
+class TestRevisoes(unittest.TestCase):
+    def test_marcacao_nao_passa_para_outro_apontamento(self):
+        codigo = """
+import assert from "node:assert";
+import { readFileSync } from "node:fs";
+const { criarRevisoes, curto } = await import("data:text/javascript," + encodeURIComponent(readFileSync(process.argv[2], "utf8")));
+const disco = { "revisoes-pranchas": JSON.stringify({ "b.pdf|Concreto|fck": { estado: "falso" } }) };
+const r = criarRevisoes({ getItem: k => disco[k] ?? null, setItem: (k, v) => { disco[k] = v; } });
+const a = (detalhe, item = "Detalhe sem grupo") => ({ grupo: "Desenho", item, detalhe });
+const [v1, v2, v2b] = r.numerar([a("V1"), a("V2"), a("V2")]);
+r.gravar("a.pdf", v1, { estado: "falso" });
+assert.equal(r.ver("a.pdf", v1).estado, "falso");
+assert.equal(r.ver("a.pdf", v2), undefined);
+assert.equal(r.anterior("a.pdf", v2, [v1, v2, v2b]), undefined);
+r.gravar("a.pdf", v2, { estado: "confirmado" });
+assert.equal(r.ver("a.pdf", v2b), undefined);
+// reenvio com outros valores: a marcação não vale, só é lembrada
+const [novo] = r.numerar([a("V3")]);
+assert.equal(r.ver("a.pdf", novo), undefined);
+assert.equal(r.anterior("a.pdf", novo, [novo]).estado, "confirmado");
+// gravação da versão antiga do app
+const fck = { grupo: "Concreto", item: "fck", detalhe: "30 x 40", vez: 1 };
+assert.equal(r.ver("b.pdf", fck), undefined);
+assert.equal(r.anterior("b.pdf", fck, [fck]).estado, "falso");
+r.gravar("a.pdf", v1, { estado: undefined });
+assert.equal(r.ver("a.pdf", v1), undefined);
+assert.equal(curto("725-X-R00.pdf (pág. 2)"), "725 (pág. 2)");
+assert.equal(curto("725-X-R00.pdf"), "725");
+"""
+        modulo = Path(aco.__file__).parent / "web" / "revisoes.js"
+        with tempfile.TemporaryDirectory() as pasta:
+            teste = Path(pasta) / "t.mjs"
+            teste.write_text(codigo, encoding="utf-8")
+            r = subprocess.run(["node", str(teste), str(modulo)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
 
 if __name__ == "__main__":

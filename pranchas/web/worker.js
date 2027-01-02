@@ -50,7 +50,9 @@ onmessage = async ({ data }) => {
         }
         postMessage({ fase: "lendo o desenho" });
       }
-      resposta = ponte.analisar_bytes(dados, data.nome);
+      resposta = ponte.analisar_bytes(dados, data.nome, data.pagina, data.total);
+    } else if (data.tipo === "paginas") {
+      resposta = ponte.contar(new Uint8Array(data.dados));
     } else {
       resposta = ponte.conjunto(data.dados);
     }

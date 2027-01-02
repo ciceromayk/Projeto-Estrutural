@@ -9,6 +9,8 @@ async function enviar(url, corpo) {
 export const motor = {
   onde: "A análise roda neste computador. Nenhuma prancha é enviada a serviços externos.",
   preparar: async () => {},
-  analisar: f => enviar("analisar?nome=" + encodeURIComponent(f.name), f),
+  paginas: async f => (await enviar("paginas", f)).paginas,
+  analisar: (f, mostrar, pagina = 1, total = 1) =>
+    enviar(`analisar?nome=${encodeURIComponent(f.name)}&pagina=${pagina}&total=${total}`, f),
   conjunto: async relatorios => (await enviar("conjunto", JSON.stringify(relatorios))).achados,
 };

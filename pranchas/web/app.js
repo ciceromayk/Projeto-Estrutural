@@ -1,5 +1,6 @@
 import { motor } from "./motor.js";
 import { gerarPdf } from "./relatorio.js";
+import { REVISOES, criarRevisoes, curto } from "./revisoes.js";
 
 const SITUACOES = { "divergente": "divergente", "ausente": "ausente", "não verificável": "nv", "conforme": "conforme" };
 const QUANTITATIVOS = ["Desenho × quadro", "Protensão", "Quadro de aço", "Resumo de aço", "Concreto"];
@@ -9,18 +10,8 @@ const originais = new Map();   // arquivos já escolhidos, para analisar de novo
 const visiveis = new Set(["divergente", "ausente", "não verificável"]);
 let conjunto = [], atual = "geral", zoom = 1, ocupado = false, ocultarRevisados = false;
 
-// revisão humana de cada apontamento, guardada neste navegador
-const REVISOES = { "confirmado": "Erro confirmado", "falso": "Alarme falso", "corrigido": "Corrigido" };
-const revisoes = JSON.parse(localStorage.getItem("revisoes-pranchas") || "{}");
-const chaveRevisao = (prancha, a) => `${prancha}|${a.grupo ?? ""}|${a.item}`;
-const revisao = (prancha, a) => revisoes[chaveRevisao(prancha, a)];
-function revisar(prancha, a, mudanca) {
-  const k = chaveRevisao(prancha, a), atual = { ...(revisoes[k] ?? {}), ...mudanca };
-  if (!atual.estado && !atual.nota) delete revisoes[k]; else revisoes[k] = atual;
-  localStorage.setItem("revisoes-pranchas", JSON.stringify(revisoes));
-}
+const revisoes = criarRevisoes(localStorage), revisao = revisoes.ver;
 const pendentes = r => r.achados.filter(a => a.situacao !== "conforme");
-const curto = nome => /^\d{3}-/.test(nome) ? nome.split("-")[0] : nome;
 
 function el(tag, texto, cls) {
   const e = document.createElement(tag);
@@ -55,12 +46,32 @@ async function processar() {
     const relogio = setInterval(texto, 1000);
     try {
       if (!/\.(pdf|dwg|dxf)$/i.test(f.name)) throw new Error("o arquivo não é PDF, DWG nem DXF");
-      const r = await motor.analisar(f, msg => { fase = msg; texto(); });
-      const ja = relatorios.findIndex(x => x.nome === r.nome);
-      if (ja >= 0) relatorios[ja] = r; else relatorios.push(r);
-      conjunto = await motor.conjunto(relatorios.map(({ imagem, achados, proprios, ...resto }) => resto));
-      agrupar();
-      desenhar();
+      const total = await motor.paginas(f, msg => { fase = msg; texto(); });
+      const nomes = new Set();
+      for (let pagina = 1; pagina <= total; pagina++) {
+        const marca = total > 1 ? `página ${pagina} de ${total}` : "";
+        fase = marca;
+        texto();
+        try {
+          const r = await motor.analisar(f, msg => { fase = [marca, msg].filter(Boolean).join(" · "); texto(); }, pagina, total);
+          r.arquivo = f.name;
+          nomes.add(r.nome);
+          revisoes.numerar(r.achados);
+          const ja = relatorios.findIndex(x => x.nome === r.nome);
+          if (ja >= 0) relatorios[ja] = r; else relatorios.push(r);
+          await atualizarConjunto();
+        } catch (e) {
+          if (total === 1 || e.name === "NotReadableError") throw e;
+          falhas.push(`${f.name} (pág. ${pagina}): ${e.message}`);   // capa ou memorial não impede as demais
+        }
+      }
+      // o arquivo foi trocado por outro com menos páginas: as que sobraram da versão anterior saem
+      const sobras = relatorios.filter(r => r.arquivo === f.name && !nomes.has(r.nome));
+      if (sobras.length) {
+        sobras.forEach(r => relatorios.splice(relatorios.indexOf(r), 1));
+        atual = "geral";
+        await atualizarConjunto();
+      }
     } catch (e) {
       falhas.push(e.name === "NotReadableError" ? `${f.name}: o arquivo mudou no disco; adicione de novo`
         : `${f.name}: ${e.message}`);
@@ -70,6 +81,12 @@ async function processar() {
   }
   ocupado = false;
   estado(falhas.length ? "Falhas: " + falhas.join(" | ") : `${relatorios.length} prancha(s) analisada(s).`);
+  desenhar();
+}
+
+async function atualizarConjunto() {
+  conjunto = revisoes.numerar(await motor.conjunto(relatorios.map(({ imagem, achados, proprios, ...resto }) => resto)));
+  agrupar();
   desenhar();
 }
 
@@ -279,14 +296,18 @@ function controleRevisao(a) {
   for (const [k, texto] of Object.entries(REVISOES)) {
     const b = el("button", texto, k);
     b.setAttribute("aria-pressed", feita.estado === k);
-    b.onclick = () => { revisar(a.prancha, a, { estado: feita.estado === k ? undefined : k }); desenhar(); };
+    b.onclick = () => { revisoes.gravar(a.prancha, a, { estado: feita.estado === k ? undefined : k }); desenhar(); };
     caixa.append(b);
   }
   const nota = el("input");
   Object.assign(nota, { type: "text", value: feita.nota ?? "", placeholder: "Observação da revisão" });
   nota.setAttribute("aria-label", `Observação sobre ${a.item}`);
-  nota.onchange = () => revisar(a.prancha, a, { nota: nota.value.trim() || undefined });
+  nota.onchange = () => revisoes.gravar(a.prancha, a, { nota: nota.value.trim() || undefined });
   caixa.append(nota);
+  const atuais = relatorios.find(r => r.nome === a.prancha)?.proprios ?? conjunto;
+  const antes = revisoes.anterior(a.prancha, a, atuais);
+  if (antes) caixa.append(el("small", "Marcação anterior deste item, que pode ter sido com outros valores: "
+    + [REVISOES[antes.estado], antes.nota].filter(Boolean).join(" — ") + ". Confira e marque de novo."));
   return caixa;
 }
 

@@ -7,6 +7,9 @@ from .folha import chave
 G = "Protensão"
 # '"' repete as cordoalhas da linha de cima
 CABO = re.compile(r"""^C(\d+)\s+(?:([1-4])\s*Ø?\s*12\.7|(["”“″'’]+(?:\s*["”“″'’]+)*))\s+(\d+)\s+(\d+\.\d)\s+(\d+\.\d)\s+(\d+)\s+(\d+)""")
+# começo de uma linha do quadro que não casou inteira: nome do cabo seguido de pelo menos três valores
+# (sem letras no resto: 'C40 A/C=0.45 ECI=32 GPA' é classe de concreto)
+CABO_PARCIAL = re.compile(r"^C(\d+)\s+(?=[^A-NP-Z]*$)(?=(?:.*?\d+(?:\.\d+)?(?:\s|$)){3})(?:([1-4])\s*Ø?\s*12\.7)?", re.I)
 # '5xC6 (2x3)'; rótulos vizinhos colados ('5xC6 5xC7' vira '5XC65XC7'): o número do cabo para antes da quantidade seguinte
 ROTULO_EM_PLANTA = re.compile(r"(\d+)XC(\d+?)(?=\d+XC|(?!\d))(?:\((\d+)X([23]))?")
 RESUMO = re.compile(r"^([1-4])\s*Ø\s*12\.7\s+(\d+(?:\.\d)?)\s+(\d\.\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)")
@@ -24,7 +27,7 @@ def conferir(folha, dados=None):
     # as tabelas ficam junto do título do resumo
     x0 = min(t.x0 for t in titulos) - folha.largura * 0.08
     x1 = max(t.x1 for t in titulos) + folha.largura * 0.08
-    cabos, resumo, saida, anterior = {}, {}, [], None
+    cabos, resumo, saida, anterior, nao_lidos = {}, {}, [], None, set()
     for linha in folha.linhas(x0, 0, x1, folha.altura):
         t = _texto(linha)
         m = CABO.match(t)
@@ -32,8 +35,14 @@ def conferir(folha, dados=None):
             c, n, _, q, unit, total, a, p = m.groups()
             n = anterior = n or anterior
             if n is None:
+                nao_lidos.add(int(c))
                 continue
             cabos[int(c)] = (int(n), int(q), float(unit), float(total), int(a), int(p), caixa(*linha))
+            continue
+        m = CABO_PARCIAL.match(t)
+        if m:
+            nao_lidos.add(int(m.group(1)))
+            anterior = m.group(2)   # o '"' da linha de baixo repete as cordoalhas desta, não as da anterior
             continue
         m = RESUMO.match(t)
         if m:
@@ -43,7 +52,7 @@ def conferir(folha, dados=None):
         return [Achado(G, NAO_VERIFICAVEL, "Quadro de cabos não lido")]
 
     # a numeração pode continuar de outra prancha ('C14' a 'C26'): só conta buraco no meio
-    faltam = sorted(set(range(min(cabos), max(cabos) + 1)) - set(cabos))
+    faltam = sorted(set(range(min(cabos), max(cabos) + 1)) - set(cabos) | (nao_lidos - set(cabos)))
     if faltam:
         saida.append(Achado(G, NAO_VERIFICAVEL, "Cabos fora da sequência ou não lidos",
                             ", ".join(f"C{c}" for c in faltam)))
@@ -67,18 +76,25 @@ def conferir(folha, dados=None):
             continue
         comp, massa, kg, kg4, a, p, cx = resumo[n]
         grupo = [v for v in cabos.values() if v[0] == n]
-        erro = []
+        erro, incerto = [], []
         soma = sum(v[3] for v in grupo)
+        # cabo não lido só pode fazer a soma do quadro dar a menos
+        nota = f" (há cabo não lido no quadro: {', '.join(f'C{c}' for c in faltam)})" if faltam else ""
         if abs(soma - comp) > (0.51 if comp == int(comp) else 0.11):   # resumo arredondado
-            erro.append(f"comprimento: quadro soma {soma:.1f} m, resumo informa {comp} m")
+            falta = faltam and soma < comp
+            (incerto if falta else erro).append(f"comprimento: quadro soma {soma:.1f} m, resumo informa {comp} m"
+                                                + (nota if falta else ""))
         if abs(comp * massa - kg) > 1:
             erro.append(f"peso: {comp} × {massa} = {comp * massa:.0f} kg, resumo informa {kg} kg")
         if abs(kg * 1.04 - kg4) > 1:
             erro.append(f"peso + 4%: seria {kg * 1.04:.0f} kg, resumo informa {kg4} kg")
         anc = (sum(v[4] for v in grupo), sum(v[5] for v in grupo))
         if anc != (a, p):
-            erro.append(f"ancoragens: quadro soma {anc[0]}/{anc[1]}, resumo informa {a}/{p}")
-        saida.append(Achado(G, DIVERGENTE if erro else CONFORME, item, "; ".join(erro), cx))
+            falta = faltam and anc[0] <= a and anc[1] <= p
+            (incerto if falta else erro).append(f"ancoragens: quadro soma {anc[0]}/{anc[1]}, resumo informa {a}/{p}"
+                                                + (nota if falta else ""))
+        saida.append(Achado(G, DIVERGENTE if erro else NAO_VERIFICAVEL if incerto else CONFORME, item,
+                            "; ".join(erro + incerto), cx))
         if dados is not None:
             dados.setdefault("protensao", []).append(
                 {"cordoalhas": n, "quadro_m": round(soma, 1), "resumo_m": comp, "kg": kg,
@@ -131,8 +147,10 @@ def conferir(folha, dados=None):
         else:
             certos += 1
     for c in sorted(set(planta) - set(cabos)):
-        lista.append({"cabo": f"C{c}", "quantidade_planta": sum(v[0] for v in planta[c]), "situacao": DIVERGENTE})
-        saida.append(Achado(G, DIVERGENTE, f"C{c} está na planta e falta no quadro", "",
+        situacao = NAO_VERIFICAVEL if c in faltam else DIVERGENTE
+        lista.append({"cabo": f"C{c}", "quantidade_planta": sum(v[0] for v in planta[c]), "situacao": situacao})
+        saida.append(Achado(G, situacao, f"C{c}: linha do quadro não lida, planta × quadro não conferida" if c in faltam
+                            else f"C{c} está na planta e falta no quadro", "",
                             caixa(planta[c][0][2])))
     if ausentes:
         saida.append(Achado(G, NAO_VERIFICAVEL, "Cabos do quadro não localizados na planta", ", ".join(ausentes)))

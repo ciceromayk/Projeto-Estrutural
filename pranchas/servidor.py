@@ -10,19 +10,20 @@ from urllib.parse import parse_qs, urlparse
 
 import pypdfium2
 
-from .analise import AVISO, analisar, comparar_conjunto, extensao, nome_original
+from .analise import AVISO, analisar, comparar_conjunto, extensao, nome_original, paginas
 
 WEB = Path(__file__).parent / "web"
 ARQUIVOS = {"/": ("index.html", "text/html"), "/estilo.css": ("estilo.css", "text/css"),
-            "/app.js": ("app.js", "text/javascript"), "/relatorio.js": ("relatorio.js", "text/javascript"), "/motor.js": ("motor-servidor.js", "text/javascript")}
+            "/app.js": ("app.js", "text/javascript"), "/relatorio.js": ("relatorio.js", "text/javascript"),
+            "/revisoes.js": ("revisoes.js", "text/javascript"), "/motor.js": ("motor-servidor.js", "text/javascript")}
 LIMITE = 50 * 1024 * 1024
 LARGURA_IMAGEM = 3600
 
 
-def imagem(caminho):
+def imagem(caminho, numero=1):
     pdf = pypdfium2.PdfDocument(caminho)
     try:
-        pagina = pdf[0]
+        pagina = pdf[numero - 1]
         figura = pagina.render(scale=LARGURA_IMAGEM / pagina.get_width()).to_pil()
     finally:
         pdf.close()
@@ -59,16 +60,22 @@ class Servidor(BaseHTTPRequestHandler):
         try:
             if url.path == "/conjunto":
                 return self._enviar(200, {"achados": comparar_conjunto(json.loads(corpo))})
-            if url.path != "/analisar":
+            if url.path not in ("/analisar", "/paginas"):
                 return self._enviar(404, {"erro": "não encontrado"})
-            nome = nome_original(parse_qs(url.query).get("nome", ["prancha.pdf"])[0])
+            campos = parse_qs(url.query)
+            nome = nome_original(campos.get("nome", ["prancha.pdf"])[0])
+            pagina, total = (int(campos.get(c, ["1"])[0]) for c in ("pagina", "total"))
             tipo = extensao(corpo)
             with tempfile.TemporaryDirectory() as pasta:
                 caminho = Path(pasta) / ("prancha" + tipo)
                 caminho.write_bytes(corpo)
-                relatorio = analisar(caminho, nome)
+                if url.path == "/paginas":
+                    return self._enviar(200, {"paginas": paginas(caminho)})
+                if not 1 <= pagina <= paginas(caminho):
+                    raise ValueError("página inexistente")
+                relatorio = analisar(caminho, nome, pagina, total)
                 if "imagem" not in relatorio:   # DXF e DWG já trazem o desenho em SVG
-                    relatorio["imagem"] = imagem(caminho)
+                    relatorio["imagem"] = imagem(caminho, pagina)
             relatorio["aviso"] = AVISO
             self._enviar(200, relatorio)
         except ValueError as erro:

@@ -35,12 +35,12 @@ async function pedir(mensagem, transferir = []) {
   });
 }
 
-async function imagem(dados) {
+async function imagem(dados, numero) {
   const pdfjs = await import(PDFJS + "pdf.min.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.mjs";
   const tarefa = pdfjs.getDocument({ data: dados, isEvalSupported: false });
   try {
-    const pagina = await (await tarefa.promise).getPage(1);
+    const pagina = await (await tarefa.promise).getPage(numero);
     const janela = pagina.getViewport({ scale: LARGURA_IMAGEM / pagina.getViewport({ scale: 1 }).width });
     const tela = document.createElement("canvas");
     tela.width = Math.round(janela.width);
@@ -60,16 +60,23 @@ export const motor = {
     iniciar();
     return pronto;
   },
-  async analisar(f, mostrar) {
+  async paginas(f, mostrar) {
+    if (f.size > LIMITE) throw new Error("arquivo maior que 50 MB");
+    if (/\.(dwg|dxf)$/i.test(f.name)) return 1;
+    avisar = mostrar;
+    const dados = await f.arrayBuffer();
+    return pedir({ tipo: "paginas", dados }, [dados]);
+  },
+  async analisar(f, mostrar, pagina = 1, total = 1) {
     if (f.size > LIMITE) throw new Error("arquivo maior que 50 MB");
     avisar = mostrar;
     const dados = await f.arrayBuffer();
     const copia = dados.slice(0);
     mostrar("lendo a prancha");
-    const relatorio = JSON.parse(await pedir({ tipo: "analisar", nome: f.name, dados }, [dados]));
+    const relatorio = JSON.parse(await pedir({ tipo: "analisar", nome: f.name, pagina, total, dados }, [dados]));
     if (!relatorio.imagem) {   // DXF e DWG já vêm com o desenho em SVG
       mostrar("desenhando");
-      relatorio.imagem = await imagem(new Uint8Array(copia));
+      relatorio.imagem = await imagem(new Uint8Array(copia), pagina);
     }
     return relatorio;
   },

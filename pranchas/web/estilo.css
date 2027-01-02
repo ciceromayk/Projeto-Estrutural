@@ -84,6 +84,7 @@ td.falta { color:var(--ausente); font-weight:700; }
 .revisao button[aria-pressed=true].confirmado { background:var(--divergente); border-color:var(--divergente); color:#fff; }
 .revisao button[aria-pressed=true].falso { background:var(--nv); border-color:var(--nv); color:#fff; }
 .revisao button[aria-pressed=true].corrigido { background:var(--conforme); border-color:var(--conforme); color:#fff; }
+.revisao small { flex-basis:100%; }
 .revisao input { flex:1 1 160px; font:inherit; font-size:12px; padding:2px 6px; border:1px solid var(--linha); border-radius:6px; }
 @media (max-width:800px) {
   body { height:auto; }

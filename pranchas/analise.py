@@ -6,7 +6,7 @@ from pathlib import Path
 from . import aco, cad, concreto, documentos, protensao
 from .achados import AUSENTE, CONFORME, DIVERGENTE, NAO_VERIFICAVEL, Achado
 from .folha import Folha
-from .texto import abrir
+from .texto import abrir, contar_paginas
 
 AVISO = ("Conferência automática de documentação. Os resultados são estimativas técnicas, não avaliam "
          "dimensionamento nem solução estrutural e exigem revisão humana antes de qualquer uso em obra.")
@@ -78,6 +78,8 @@ def _cep_projetista(folha):
 
 
 def _numero(nome):
+    if "(pág. " in nome:   # várias pranchas no mesmo arquivo: o número do nome não as distingue
+        return None
     m = re.match(r"\D*?0*(\d+)-", nome)
     return int(m.group(1)) if m else None
 
@@ -156,17 +158,26 @@ def _especificacoes(relatorios):
     return saida
 
 
-def analisar(caminho, nome=None):
-    nome = nome or nome_original(caminho)
+def paginas(caminho):
+    """Número de pranchas do arquivo: cada página do PDF é uma; DXF e DWG têm uma só."""
+    return 1 if Path(caminho).suffix.lower() in (".dxf", ".dwg") else contar_paginas(caminho)
+
+
+def nome_da_pagina(nome, pagina, total):
+    return f"{nome} (pág. {pagina})" if total > 1 else nome
+
+
+def analisar(caminho, nome=None, pagina=1, total=1):
+    nome = nome_da_pagina(nome or nome_original(caminho), pagina, total)
     svg = None
     if Path(caminho).suffix.lower() in (".dxf", ".dwg"):
         largura, altura, palavras, svg = cad.abrir(caminho)
     else:
-        largura, altura, palavras = abrir(caminho)
+        largura, altura, palavras = abrir(caminho, pagina)
     if len(palavras) < 50:
         raise ValueError("Quase nenhum texto reconhecido. O leitor atende PDFs vetoriais plotados pelo TQS; "
                          "pranchas escaneadas ou de outro software ainda não são suportadas.")
-    relatorio = analisar_folha(Folha(nome, largura, altura, palavras))
+    relatorio = analisar_folha(Folha(nome, largura, altura, palavras, pagina))
     if svg:
         relatorio["imagem"] = "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
     return relatorio

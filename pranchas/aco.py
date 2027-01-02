@@ -8,7 +8,7 @@ from .folha import chave, unir
 from .texto import Palavra
 
 # massa linear nominal, kg/m (ABNT NBR 7480)
-MASSA = {5.0: 0.154, 6.3: 0.245, 8.0: 0.395, 10.0: 0.617, 12.5: 0.963,
+MASSA = {4.2: 0.109, 5.0: 0.154, 6.3: 0.245, 8.0: 0.395, 10.0: 0.617, 12.5: 0.963,
          16.0: 1.578, 20.0: 2.466, 25.0: 3.853, 32.0: 6.313}
 TIPO = re.compile(r"^(25|50|60)[AB]$")
 
@@ -50,13 +50,28 @@ def legivel(nome):
 
 
 @dataclass
+class Ilegivel:
+    """Linha do quadro ou do resumo que não foi lida inteira, com o que se aproveitou dela (None: não lido)."""
+    texto: str
+    caixa: tuple
+    tipo: str = None
+    bitola: float = None
+    pos: int = None
+    grupo: int = None        # ordem do grupo no quadro
+    no_resumo: bool = False
+
+    def pode_ser(self, tipo, bitola):
+        return self.tipo in (None, tipo) and self.bitola in (None, bitola)
+
+
+@dataclass
 class Quadro:
     x0: float
     base: float
     grupos: list
     resumo: dict     # (tipo, bitola) -> (metros, kg, caixa)
     pesos: dict      # tipo -> (kg, caixa)
-    ilegiveis: list
+    ilegiveis: list  # [Ilegivel]
     carimbo: float = float("inf")   # x a partir do qual começa a coluna do carimbo
 
 
@@ -107,6 +122,12 @@ def ler_quadro(folha):
             continue
         for p in linha:
             cel[sum(p.cx > c for c in cortes)] += p.texto.replace(" ", "")
+        if not TIPO.match(cel[0]) and all(re.fullmatch(r"\d+(\.\d+)?", c) for c in cel[1:]):
+            # cinco colunas numéricas são uma linha do quadro em que só o tipo do aço não foi lido
+            bitola = SEM_PONTO.get(float(cel[2]), float(cel[2]))
+            ilegiveis.append(Ilegivel(" ".join(cel).strip(), caixa(*linha), None, bitola if bitola in MASSA else None,
+                                      int(float(cel[1])), None if titulo else len(grupos) or None))
+            continue
         if TIPO.match(cel[0]):
             if titulo:
                 texto = " ".join(p.texto for l in titulo for p in l)
@@ -124,7 +145,8 @@ def ler_quadro(folha):
                 grupos[-1].linhas.append(Linha(int(v[0]), cel[0], v[1], int(v[2]), None, int(v[4]), caixa(*linha)))
                 continue
             if not grupos or any(x is None for x in v):
-                ilegiveis.append((" ".join(cel), caixa(*linha)))
+                ilegiveis.append(Ilegivel(" ".join(cel), caixa(*linha), cel[0], v[1] if v[1] in MASSA else None,
+                                          None if v[0] is None else int(v[0]), len(grupos) or None))
                 continue
             grupos[-1].linhas.append(Linha(int(v[0]), cel[0], v[1], int(v[2]), int(v[3]),
                                            int(v[4]), caixa(*linha)))
@@ -146,10 +168,13 @@ def ler_quadro(folha):
             tokens = [p.texto.replace(" ", "") for p in linha]
             if tokens and TIPO.match(tokens[0]):
                 v = [_num(t) for t in tokens[1:]]
+                if v:
+                    v[0] = SEM_PONTO.get(v[0], v[0])
                 if len(v) == 3 and None not in v:
                     resumo[tokens[0], v[0]] = (v[1], v[2], caixa(*linha))
                 else:
-                    ilegiveis.append((" ".join(tokens), caixa(*linha)))
+                    ilegiveis.append(Ilegivel(" ".join(tokens), caixa(*linha), tokens[0],
+                                              v[0] if v and v[0] in MASSA else None, no_resumo=True))
     for k, g in enumerate(grupos, 1):
         g.ordem = k
     base = max((c[3] for _, _, c in resumo.values()), default=fim)
@@ -158,8 +183,8 @@ def ler_quadro(folha):
 
 def conferir_quadro(q):
     saida = []
-    for texto, cx in q.ilegiveis:
-        saida.append(Achado("Quadro de aço", NAO_VERIFICAVEL, "Linha não lida por completo", texto, cx))
+    for i in q.ilegiveis:
+        saida.append(Achado("Quadro de aço", NAO_VERIFICAVEL, "Linha não lida por completo", i.texto, i.caixa))
     linhas = [(g, l) for g in q.grupos for l in g.linhas]
     erros = 0
     for g, l in linhas:
@@ -196,31 +221,40 @@ def conferir_resumo(q, dados=None):
     for chv in sorted(set(soma) | set(q.resumo)):
         nome = f"CA-{chv[0]} Ø{chv[1]:g}"
         if chv not in q.resumo:
+            # a linha que falta pode ser a que não foi lida
+            nao_lida = any(i.no_resumo and i.pode_ser(*chv) for i in q.ilegiveis)
+            situacao = NAO_VERIFICAVEL if nao_lida else DIVERGENTE
             linhas.append({"aco": f"CA-{chv[0]}", "bitola": chv[1], "quadro_m": round(soma[chv], 1),
-                           "resumo_m": None, "kg": None, "situacao": DIVERGENTE})
-            saida.append(Achado("Resumo de aço", DIVERGENTE, f"{nome} está no quadro e falta no resumo",
+                           "resumo_m": None, "kg": None, "situacao": situacao})
+            saida.append(Achado("Resumo de aço", situacao,
+                                f"{nome}: linha do resumo não lida" if nao_lida else f"{nome} está no quadro e falta no resumo",
                                 f"soma do quadro: {soma[chv]:.0f} m"))
             continue
         m, kg, cx = q.resumo[chv]
         calc = soma.get(chv, 0)
-        erro = []
+        erro, incerto = [], []
         if abs(calc - m) > 1:
-            erro.append(f"comprimento: quadro soma {calc:.0f} m, resumo informa {m:.0f} m")
+            # linha do quadro não lida só pode fazer a soma dar a menos
+            falta = calc < m and any(not i.no_resumo and i.pode_ser(*chv) for i in q.ilegiveis)
+            (incerto if falta else erro).append(f"comprimento: quadro soma {calc:.0f} m, resumo informa {m:.0f} m"
+                                                + (" (há linha do quadro não lida)" if falta else ""))
         massa = MASSA.get(chv[1])
         if massa is None:
             erro.append("bitola fora da NBR 7480")
         elif abs(m * massa - kg) > max(2, 0.03 * m * massa):
             erro.append(f"peso: {m:.0f} m × {massa} kg/m = {m * massa:.0f} kg, resumo informa {kg:.0f} kg")
-        saida.append(Achado("Resumo de aço", DIVERGENTE if erro else CONFORME, nome,
-                            "; ".join(erro) or f"{m:.0f} m, {kg:.0f} kg", cx))
+        saida.append(Achado("Resumo de aço", DIVERGENTE if erro else NAO_VERIFICAVEL if incerto else CONFORME, nome,
+                            "; ".join(erro + incerto) or f"{m:.0f} m, {kg:.0f} kg", cx))
         linhas.append({"aco": f"CA-{chv[0]}", "bitola": chv[1], "quadro_m": round(calc, 1), "resumo_m": m,
                        "kg": kg, "situacao": saida[-1].situacao})
     for tipo, (kg, cx) in q.pesos.items():
         calc = sum(v[1] for k, v in q.resumo.items() if k[0] == tipo)
         n = sum(k[0] == tipo for k in q.resumo)
         ok = abs(calc - kg) <= max(1, n)
-        saida.append(Achado("Resumo de aço", CONFORME if ok else DIVERGENTE, f"Peso total CA-{tipo}",
-                            f"soma dos subtotais {calc:.0f} kg; informado {kg:.0f} kg", cx))
+        falta = calc < kg and any(i.no_resumo and i.tipo in (None, tipo) for i in q.ilegiveis)
+        saida.append(Achado("Resumo de aço", CONFORME if ok else NAO_VERIFICAVEL if falta else DIVERGENTE, f"Peso total CA-{tipo}",
+                            f"soma dos subtotais {calc:.0f} kg; informado {kg:.0f} kg"
+                            + (" (há linha do resumo não lida)" if falta and not ok else ""), cx))
         pesos.append({"aco": f"CA-{tipo}", "soma_kg": calc, "informado_kg": kg, "situacao": saida[-1].situacao})
     for tipo in sorted({k[0] for k in q.resumo} - set(q.pesos)):
         saida.append(Achado("Resumo de aço", NAO_VERIFICAVEL, f"Peso total CA-{tipo} não lido"))
@@ -229,7 +263,7 @@ def conferir_resumo(q, dados=None):
 
 # ---------------------------------------------------------------- desenho
 
-CHAMADA = re.compile(r"(?<![\dX])(?:(\d+)X)?(\d+)N(\d+)[Ø0]?(5|63|8|10|125|16|20|25|32)(?:C/(?:\d+|NERV))?(?:C=(\d+|VAR))?(?![\d=])")
+CHAMADA = re.compile(r"(?<![\dX])(?:(\d+)X)?(\d+)N(\d+)[Ø0]?(5|63|8|10|125|16|20|25|32|(?<=Ø)42)(?:C/(?:\d+|NERV))?(?:C=(\d+|VAR))?(?![\d=])")
 # outro padrão de escritório: posição antes da quantidade, 'N3 2x26 Ø 8 C=219'
 CHAMADA_POS = re.compile(r"(?<![A-Z\d])N(\d+)\s+(?:(\d+)\s*[xX]\s*)?(\d+)\s*Ø\s*(\d+(?:\.\d)?)"
                          r"(?:\s+C/\s*(?:\d+|NERV))?(?:\s+C=\s*(\d+|VAR))?")
@@ -261,7 +295,7 @@ def _comp(t):
 
 
 def _bitola(t):
-    return {"63": 6.3, "125": 12.5}.get(t) or float(t)
+    return {"42": 4.2, "63": 6.3, "125": 12.5}.get(t) or float(t)
 
 
 def chamadas(folha, q):
@@ -630,6 +664,7 @@ def conferir_desenho(folha, q, dados=None):
     ch_todas, por_grupo, saida = _distribuir(folha, q)
     _agrupadas_pelo_conteudo(q, ch_todas, por_grupo)
     certos = so_quant = 0
+    pela_media = []
     for i, g in enumerate(q.grupos):
         if i not in por_grupo:
             saida.append(Achado("Desenho × quadro", NAO_VERIFICAVEL, f"Sem título no desenho para “{g.rotulo}”",
@@ -669,7 +704,7 @@ def conferir_desenho(folha, q, dados=None):
                                     f"comprimento lido com falha no desenho: “{next(c for c in cs if c.duvidosa).frase.texto}”",
                                     caixa(*[c.frase for c in cs])))
                 continue
-            erro = []
+            erro, media = [], False
             if all(c.agrupada for c in cs):
                 qd = sum(c.quant for c in cs)
                 if qd * mult == l.quant:
@@ -688,8 +723,12 @@ def conferir_desenho(folha, q, dados=None):
             if l.unit is None or None in comp:
                 if comp != [l.unit]:
                     erro.append(f"comprimento no desenho {texto_comp}, no quadro {'VAR' if l.unit is None else l.unit}")
-            elif comp != [l.unit] and abs(sum(c.comp * c.quant for c in cs) / sum(c.quant for c in cs) - l.unit) > 1:
-                erro.append(f"comprimento no desenho {texto_comp} cm, no quadro {l.unit} cm")
+            elif comp != [l.unit]:
+                # trechos de comprimentos diferentes: o quadro traz a média, arredondada
+                media = (len(comp) > 1 and
+                         abs(sum(c.comp * c.quant for c in cs) / sum(c.quant for c in cs) - l.unit) <= 1)
+                if not media:
+                    erro.append(f"comprimento no desenho {texto_comp} cm, no quadro {l.unit} cm")
             qd = sum(c.quant for c in cs)
             if qd * mult != l.quant:
                 vezes = f" × {mult} repetições = {qd * mult}" if mult > 1 else ""
@@ -707,15 +746,25 @@ def conferir_desenho(folha, q, dados=None):
                                     caixa(*[c.frase for c in cs]), l.caixa, f"N{l.pos} no quadro de aço"))
             else:
                 certos += 1
+                if media:
+                    pela_media.append(f"{item} ({texto_comp} cm no desenho, {l.unit} cm no quadro)")
         for pos, cs in desenho.items():
             if all(c.agrupada for c in cs):
                 continue   # chamada agrupada sem bitola: não basta para dizer que a posição falta no quadro
+            nao_lida = next((x for x in q.ilegiveis if not x.no_resumo and x.grupo in (None, g.ordem)
+                             and x.pos in (None, pos)), None)
+            if nao_lida:
+                saida.append(Achado("Desenho × quadro", NAO_VERIFICAVEL, f"{g.rotulo} N{pos}: linha do quadro não lida",
+                                    f"{cs[0].frase.texto}; no quadro: “{nao_lida.texto}”", caixa(cs[0].frase),
+                                    nao_lida.caixa, f"N{pos} no quadro de aço"))
+                continue
             saida.append(Achado("Desenho × quadro", DIVERGENTE, f"{g.rotulo} N{pos} está no desenho e falta no quadro",
                                 cs[0].frase.texto, caixa(cs[0].frase), **no_quadro))
     if dados is not None:
         dados["armadura"] = {"certas": certos, "total": sum(len(g.linhas) for g in q.grupos)}
     if certos:
-        saida.append(Achado("Desenho × quadro", CONFORME, f"{certos} posições conferem em bitola, quantidade e comprimento"))
+        saida.append(Achado("Desenho × quadro", CONFORME, f"{certos} posições conferem em bitola, quantidade e comprimento",
+                            "pelo comprimento médio dos trechos: " + "; ".join(pela_media) if pela_media else ""))
     if so_quant:
         saida.append(Achado("Desenho × quadro", CONFORME, f"{so_quant} posições conferem só em quantidade",
                             "chamadas agrupadas ('14 N4 N5 N10 C/10') não indicam bitola nem comprimento"))

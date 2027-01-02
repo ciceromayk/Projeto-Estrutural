@@ -7,3 +7,5 @@ _site/
 *.PDF
 *.dwg
 *.DWG
+# mapa do código gerado pelo Graphify
+graphify-out/
